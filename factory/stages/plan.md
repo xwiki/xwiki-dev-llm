@@ -37,3 +37,4 @@ The other fields are for a developer. Keep them short too:
 - `tests`: which test shows what.
 - `compatibility`: what happens to existing data, APIs and upgrades.
 - `alternatives`: what you rejected, and why; empty when nothing.
+- `reply`: empty, unless the operator writes to you about the plan.

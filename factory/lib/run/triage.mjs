@@ -1,5 +1,4 @@
 // The first stage of a run: what the issue is, and whether the factory may take it.
-import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { problemWithExpected } from "../expected.mjs";
 import {
@@ -22,7 +21,7 @@ import {
   PREPARE_PROPOSAL, TRIAGE_ANSWER, proposalAdvice, refusalFromAnswer, refusalFromFacts, triageDetails, triagePrompt,
   triageTalkPrompt,
 } from "../triage.mjs";
-import { finishStage, giveBack, inSandbox, withFiles, withOperators } from "./common.mjs";
+import { answerIn, finishStage, inSandbox, keepToDiscuss, withFiles, withOperators } from "./common.mjs";
 
 /**
  * Who the operator is in the tracker, as `me`: known, or asked when `issue` is assigned to someone and nothing else
@@ -86,7 +85,7 @@ async function triage({ term, record, config }, outside) {
 const projectOf = async (data, outside) => hasNoIssue(data) ? undefined
   : outside.readProject(data.key.split("-")[0]);
 
-const TRIAGE_SESSION = "triage-session.tar";
+const TRIAGE_SESSION = { session: "triageSession", file: "triage-session.tar" };
 
 /**
  * Has a session in the sandbox `name` judge the issue, or judge it again after a message of the operator: `from` is
@@ -110,15 +109,7 @@ async function askTriageSession({ term, record, config, name, issue, project, me
         ?? await problemWithCloseToo(closeToo, { key: data.key, me }, outside);
       return problem && { problem };
     },
-    // Without it, a discussion only costs more.
-    keep: async ({ id, costUsd }) => {
-      try {
-        await writeFile(record.path(TRIAGE_SESSION), await outside.saveSession(name, id));
-        data.triageSession = { id, costUsd };
-      } catch {
-        delete data.triageSession;
-      }
-    },
+    keep: keepToDiscuss({ record, name, ...TRIAGE_SESSION }, outside),
   }, outside);
   if (result.stopped) return result;
   const { issueFields, closing } = result.answer;
@@ -136,23 +127,16 @@ async function askTriageSession({ term, record, config, name, issue, project, me
 async function discussTriage({ term, record, config }, message, outside) {
   const { data } = record;
   const talk = data.triageTalk ??= { said: [] };
-  const said = [...talk.said];
-  talk.said.push({ by: "operator", text: message });
-  delete talk.unanswered;
   const isRead = data.forum && readByClaude(data.forum);
   // They may have accepted the issue, and discuss its fields.
   delete data.outcome;
   data.stages.triage.attempts += 1;
-  await record.save();
-  term.step("Discussion: Claude is answering…");
-  const from = existsSync(record.path(TRIAGE_SESSION)) ? data.triageSession : undefined;
   const name = `factory-${data.key.toLowerCase()}-triage`;
-  let result;
-  let shown;
-  try {
+  let now;
+  await answerIn(talk, { term, record, message, ...TRIAGE_SESSION, work: async (from, said) => {
     const before = await readFile(record.path("issue.json"), "utf8");
     const issue = await outside.readIssue(data.key) ?? JSON.parse(before);
-    const now = `${JSON.stringify(issue, null, 2)}\n`;
+    now = `${JSON.stringify(issue, null, 2)}\n`;
     const [project, me] = [await projectOf(data, outside), await outside.trackerUser(data.key)];
     const prompt = triageTalkPrompt({ message, posted: data.proposalUrl,
       edited: data.proposalEdited && data.stages.triage.result.answer.proposal,
@@ -161,31 +145,18 @@ async function discussTriage({ term, record, config }, message, outside) {
         known: data.stages.triage.result.answer } });
     const folder = record.path("checkout");
     const url = await outside.checkout(data.repository, folder);
-    ({ result, shown } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
-      if (from) await outside.restoreSession(name, await readFile(record.path(TRIAGE_SESSION)));
+    return inSandbox(name, { record, config, folder, url, small: true }, async () => {
+      if (from) await outside.restoreSession(name, await readFile(record.path(TRIAGE_SESSION.file)));
       return withFiles({ record, name, of: "triage", said }, () => askTriageSession(
         { term, record, config, name, issue, project, me, prompt, talking: true, from }, outside), outside);
-    }, outside));
-    if (!result.stopped) await writeFile(record.path("issue.json"), now);
-  } catch (error) {
-    result = { stopped: error.message };
-  }
-  if (result.stopped) {
-    giveBack(talk, oneLine(result.stopped));
-    // The next message goes on with that session once more, then without it.
-    if (from?.failed) delete data.triageSession;
-    else if (from) from.failed = true;
-    await record.save();
-    term.say(`Claude could not answer. ${oneLine(result.stopped)}`);
-    term.say(`Your message was: ${message}`);
-    return;
-  }
-  if (data.proposalUrl) result.answer.agreement.link ||= data.proposalUrl;
-  isRead?.();
-  data.stages.triage.result = result;
-  delete data.proposalEdited;
-  talk.said.push({ by: "claude", text: result.answer.reply, ...shown });
-  await record.save();
+    }, outside);
+  }, keep: async (result) => {
+    await writeFile(record.path("issue.json"), now);
+    if (data.proposalUrl) result.answer.agreement.link ||= data.proposalUrl;
+    isRead?.();
+    data.stages.triage.result = result;
+    delete data.proposalEdited;
+  } });
 }
 
 /**

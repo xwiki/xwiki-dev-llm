@@ -100,10 +100,11 @@ export async function takeFiles(name, earlier, runner) {
  * undefined when that reply has no such file.
  */
 export async function madeFile(record, { of, at, name }) {
-  const { triageTalk, talk, stages } = record.data;
-  // A plan is no discussion: it has one place.
-  const reply = of === "plan" ? Number(at) === 1 && stages.plan?.result?.drawn
-    : new Map([["triage", triageTalk], ["decision", talk]]).get(of)?.said?.[at];
+  const { triageTalk, planTalk, talk, stages } = record.data;
+  // What the plan draws has the first place, and its discussion those after.
+  const said = new Map([["triage", triageTalk?.said], ["decision", talk?.said],
+    ["plan", [undefined, stages?.plan?.result?.drawn, ...planTalk?.said ?? []]]]).get(of);
+  const reply = said?.[at];
   if (!reply?.files?.includes(name)) return undefined;
   const content = await readFile(record.path(folderOf(of, at), name)).catch(() => undefined);
   return served(name, content);

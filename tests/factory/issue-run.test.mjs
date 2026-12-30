@@ -154,7 +154,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       run: { budgetUsd: 25 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20, attempts: 2 },
         reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
-        plan: { model: "m", budgetUsd: 4, minutes: 40 },
+        plan: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2 },
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
         discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2, check: { minutes: 40, budgetUsd: 4 } },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2, attempts: 2 },
@@ -2874,6 +2874,47 @@ test("a plan that is sent back is made again with what the operator said, and on
     assert.equal(seen.prompts.length, 4);
     assert.deepEqual(saved().outcome, { state: "refused", by: "operator", late: true, reason: "Too risky" });
   });
+
+test("the operator discusses the plan, whose session then corrects it, and the corrected one is followed", async () => {
+  const better = { ...PLANNED, change: "Keeps the order and the names", reply: "You are right." };
+  const { seen, go } = play({ answers: ["a", "t", "And the names?", "a"], sessions: [{ answer: RISKY },
+    { answer: REPRODUCED }, { answer: PLANNED }, { answer: { ...better, reply: "" } }, { answer: better },
+    { answer: FIXED_AS_PLANNED }], shown: [{ files: { "page.png": Buffer.from("one") }, left: [] },
+    { files: { "page.png": Buffer.from("two") }, left: [] }] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /before they decide:\n\nAnd the names\?/);
+  // It knows its rules and its plan already, and an answer without a reply is asked again.
+  assert.doesNotMatch(seen.prompts[3], /You are the Plan stage/);
+  assert.match(seen.prompts[4], /did not answer the operator/);
+  assert.ok(seen.options[3].resume);
+  assert.deepEqual(saved().planTalk.said.map(({ text }) => text), ["And the names?", "You are right."]);
+  assert.match(seen.prompts[5], /"change": "Keeps the order and the names"/);
+  assert.doesNotMatch(seen.prompts[5], /"reply": "You are right/);
+  assert.match(kept("plan.md"), /and the names/);
+  // The first drawing stays, and the one of the reply has its own place.
+  const drawn = (at) => madeFile({ data: saved(), path: (...names) => join(root, "runs", KEY, ...names) },
+    { of: "plan", at, name: "page.png" });
+  assert.deepEqual([(await drawn("1")).content.toString(), (await drawn("3")).content.toString()], ["one", "two"]);
+});
+
+test("another session can discuss a plan, and one that fails leaves the plan and the message", async () => {
+  const sessions = [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
+  assert.equal(await play({ sessions, answers: ["a", "q"] }).go(), 3);
+  rmSync(join(root, "runs", KEY, "plan-session.tar"));
+  const { seen, go } = play({ sessions: [new Error("No sandbox"), { answer: { ...PLANNED, reply: "Because." } },
+    { answer: PLANNED }], answers: ["t", "One", "t", "Why?", "s", "Shorter", "q"] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.said.includes("Your message was: One"));
+  assert.match(seen.prompts[1], /You are the Plan stage[^]*Another session made this plan[^]*Keeps the order[^]*Why\?/);
+  assert.equal(seen.options[1].resume, undefined);
+  // What was said of the earlier plan is not about the new one.
+  assert.deepEqual([saved().planTalk.said.length, saved().planTalk.since], [2, 2]);
+  rmSync(join(root, "runs", KEY, "plan-session.tar"));
+  const later = play({ sessions: [{ answer: { ...PLANNED, reply: "Now." } }], answers: ["t", "When?", "q"] });
+  assert.equal(await later.go(), 3);
+  assert.match(later.seen.prompts[0], /Another session made this plan/);
+  assert.doesNotMatch(later.seen.prompts[0], /Because\.|The discussion so far/);
+});
 
 test("a plan that finds what the factory cannot do has nothing to approve", async () => {
   const wide = { ...PLANNED, tier: { level: "high", kinds: ["repositories"], why: "Commons too" } };

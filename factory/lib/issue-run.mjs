@@ -244,7 +244,7 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       isAgreed = true;
     };
     const term = keepingAnswers(given, record, { onAnswer: agree });
-    for (const talk of [data.triageTalk, data.talk]) {
+    for (const talk of [data.triageTalk, data.planTalk, data.talk]) {
       if (talk?.said.at(-1)?.by === "factory") talk.said.pop();
       if (talk?.said.at(-1)?.by !== "operator") continue;
       const text = giveBack(talk, "The factory stopped before.");
