@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  headOf, openBranch, pickCommits, problemWithFollow, revertTexts, titleOf, withTestsRun,
+  headOf, isAgreed, openBranch, pickCommits, problemWithFollow, revertTexts, sameFiles, titleOf,
+  withTestsRun,
 } from "../../factory/lib/follow-up.mjs";
 import { applyPatch } from "../../factory/lib/sandbox.mjs";
 
@@ -117,4 +118,38 @@ test("the text of the pull request has what the functional tests gave after it w
   assert.equal(withTestsRun(apart, [checks[0]]), apart);
   assert.equal(withTestsRun("# Executed Tests\n\nNone", [checks[1]]),
     "# Executed Tests\n\nFunctional tests, on this branch:\n\n* `AllIT$NestedAIT` passes (2 tests).\n\nNone");
+});
+
+test("a backport goes out without asking only when the operator agreed to it and nothing is in doubt", () => {
+  const text = (...branches) => ["# Expected merging strategy", "", "* Prefers squash: Yes", "* Backport on branches:",
+    ...branches.map((one) => `  * ${one}`), "", "stable-9.x"].join("\n");
+  const of = { kind: "backport", branch: "stable-1.x", commits: ["m1"], asMerged: true, answer: { watchOut: [] },
+    checks: ["Build, quality checks and 3 unit tests pass.", "Functional test AIT passes (2 tests)."] };
+  const agreed = (more, { said = [], branches = ["stable-1.x"] } = {}) =>
+    isAgreed({ ...of, ...more }, { talk: { said }, text: text(...branches) });
+  assert.equal(agreed({}), true);
+  assert.equal(agreed({}, { branches: ["stable-2.x", "`stable-1.x`"], said: [{ by: "operator" }] }), true);
+  assert.equal(isAgreed(of, { text: "* Backport on branches: stable-1.x\n" }), true);
+  for (const branches of [["None"], ["stable-1.x.y"], ["Not on stable-1.x"], []]) {
+    assert.equal(agreed({}, { branches }), false, branches.join());
+  }
+  assert.equal(agreed({ branch: "stable-9.x" }), false);
+  assert.equal(agreed({}, { said: [{ by: "operator", merged: {} }] }), false);
+  assert.equal(isAgreed(of, {}), false);
+  for (const more of [{ kind: "correction" }, { asMerged: false }, { asMerged: undefined }, { again: true },
+    { asked: ["Keep it"] }, { commits: ["m1", "m2"] }, { answer: { watchOut: ["Slower"] } }, { checks: [] },
+    ...["Coverage not checked, as it is too low there without any change: a",
+      "To look at, as it makes a check weaker: a", "Functional test AIT could not run here: b",
+      "Functional test AIT: 2 tests pass. These fail without the change too: c.",
+      "Functional test AIT passes on the second try only (2 tests)."].map((one) =>
+      ({ checks: [...of.checks, one] }))]) {
+    assert.equal(agreed(more), false, JSON.stringify(more));
+  }
+});
+
+test("two lists of changes give the same files whatever their order", () => {
+  const [a, b] = [{ path: "a", status: "M", id: "1", added: ["x"] }, { path: "b", status: "A", id: "2" }];
+  assert.equal(sameFiles([a, b], [b, { ...a, added: [] }]), true);
+  assert.equal(sameFiles([a, b], [a]), false);
+  assert.equal(sameFiles([a], [{ ...a, id: "3" }]), false);
 });

@@ -82,6 +82,26 @@ export async function followPrompt(facts) {
   return `${await stageRules("follow")}\n${asData(facts)}`;
 }
 
+/** Whether two lists of changes give the same files. */
+export const sameFiles = (some, others) => {
+  const [a, b] = [some, others].map((list) => list.map(({ path, status, id }) => `${status} ${id} ${path}`).sort());
+  return a.join("\n") === b.join("\n");
+};
+
+const DOUBT = /^To look at|\bfails?\b|could not|not checked|second try/i;
+/**
+ * Whether a backport that is ready goes out without asking: the operator agreed to it in `text`, that of the pull
+ * request of the fix, it is that very change, all its checks pass, and nothing was said of the fix since the merge.
+ */
+export function isAgreed(of, { text, talk }) {
+  const { kind, branch, commits, again, asked, asMerged, answer, checks } = of;
+  const [, listed = ""] = /^\* Backport on branches:(.*(?:\n[ \t]+.*)*)/m.exec(text ?? "") ?? [];
+  const named = listed.split("\n").map((line) => line.replace(/^\s*\*/, "").replaceAll("`", "").trim());
+  return kind === "backport" && named.includes(branch) && Boolean(asMerged) && !again && !asked?.length
+    && commits.length === 1 && answer.watchOut.length === 0 && checks.length > 0
+    && !checks.some((one) => DOUBT.test(one)) && !talk?.said.some(({ merged }) => merged);
+}
+
 const CREDIT = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
 
 /** The texts of a revert that git did alone. `undone` names the pull request that it takes out. */
