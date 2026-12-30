@@ -674,13 +674,16 @@ await loadTrackers();
 
   /** What the operator wrote and did not send, by run. */
   const drafts = {};
-  const talkOf = (step) => (step === "triage" ? state.triageTalk : state.talk) ?? {};
+  /** Before the fix, a discussion only corrects what its step says: it prepares nothing else. */
+  const isEarly = (step) => ["triage", "plan"].includes(step);
+  const talkOf = (step) => (isEarly(step) ? state[`${step}Talk`] : state.talk) ?? {};
   const answering = (step) => {
     const last = talkOf(step).said?.at(-1);
     return Boolean(last) && !state.question && last.by !== "claude";
   };
   const TALKS = {
     triage: ["Discussion", "Ask anything, or say what is wrong here"],
+    plan: ["Discussion", "Ask anything, or say what the plan should do instead"],
     decision: ["Discussion", "Ask anything, or say all that you want, such as: post it, take that "
       + "issue too, then change the code"],
     respond: ["", "What should be corrected? You review it before it goes out"],
@@ -728,8 +731,19 @@ await loadTrackers();
   function made(step, at, { files = [], left = [] }) {
     // It is one discussion, before and after the merge.
     const of = step === "after" ? "decision" : step;
-    const shows = figures(files, (name) => `made?${new URLSearchParams({ run: state.key, of, at, name })}`);
+    // The first places are those of the plan itself.
+    const place = step === "plan" ? at + 2 : at;
+    const shows = figures(files, (name) => `made?${new URLSearchParams({ run: state.key, of, at: place, name })}`);
     return [...shows, left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`)];
+  }
+
+  /** What the plan draws, each file as the discussion last changed it. */
+  function drawing({ files = [], left } = {}) {
+    const { said = [], since = 0 } = talkOf("plan");
+    return [...files.flatMap((name) => {
+      const at = said.findLastIndex((one, i) => i >= since && one.files?.includes(name));
+      return made("plan", at, { files: [name] });
+    }), ...made("plan", -1, { left })].filter(Boolean);
   }
 
   /** The files of the discussion that go out with a question, each as it was last shown. */
@@ -857,7 +871,7 @@ await loadTrackers();
     const from = since < 0 ? said.length : since;
     const { write } = state.question ?? state.offer ?? {};
     const box = write && step === current() && messageBox({ write, view: step });
-    const ready = step !== "triage" && open ? prepared() : [];
+    const ready = !isEarly(step) && open ? prepared() : [];
     if (from === said.length && !box && ready.length === 0) return [];
     const content = [
       ...turns(step, said, from),
@@ -873,7 +887,7 @@ await loadTrackers();
           i === 0 && answerHere("i")], "draft");
       }),
       ...ready.length > 0 ? [el("div", [el("b", "Ready, and done only when you click above"), ...ready], "known")] : [],
-      ...step !== "triage" ? [] : [
+      ...!isEarly(step) ? [] : [
         ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
         ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : [], answerHere("c"), answerHere("o")],
       ...sent.length > 0 ? [el("p", "Posted:"), ...sent.map(({ url }) => link(url))] : [],
@@ -1003,16 +1017,17 @@ await loadTrackers();
         state.risk.what.length > 0 && list(state.risk.what.map(capital)),
         more("What the stages say of it", state.risk.why.join("\n\n")));
       if (answer.outcome !== "done") {
-        return [el("h2", "No plan was found"), el("p", answer.problem), ...risks];
+        return [el("h2", "No plan was found"), el("p", answer.problem), ...risks, ...discussion("plan")];
       }
       return [
-        ...made("plan", 1, drawn ?? {}), ...explain("Background", answer.background),
+        ...drawing(drawn), ...explain("Background", answer.background),
         ...explain("What would change", answer.change), picture(answer.picture), ...watchOut(answer.watchOut),
         tab("Risks", ...explain("What could go wrong", answer.risk),
           ...explain("What protects from it", answer.safety), ...risks),
         tab("Details", more("What would change, file by file", answer.steps.join("\n\n")),
           more("Tests", answer.tests), more("Compatibility and existing data", answer.compatibility),
           more("Other ways, not chosen", answer.alternatives)),
+        ...discussion("plan"),
       ];
     },
     fix: ({ answer, checked } = {}) => answer && [
@@ -1329,11 +1344,12 @@ await loadTrackers();
     const all = [...first, ...tabs];
     if (all.length === 1) return view.replaceChildren(...all[0].content);
     const [talk] = TALKS[shown] ?? [];
-    const { said, unanswered, issues } = talkOf(shown);
+    const { said, unanswered, issues, since } = talkOf(shown);
     // What Claude just answered is read first, unless the question is about something else.
     const isNew = talk && shown === current() && (answering(shown) || unanswered
       || (state.question && !state.question.about && !state.question.waits && (issues?.length > 0
-        || (shown === "triage" ? said?.at(-1).by === "claude" : state.heard || prepared().length > 0))));
+        || (isEarly(shown) ? said?.length > (since ?? 0) && said.at(-1).by === "claude"
+          : state.heard || prepared().length > 0))));
     const id = `${state.key} ${shown} ${state.question?.id}`;
     const { nodes, show } = tabsOf(all, { el, opened: (name) => {
       opens[id] = name;
@@ -1364,11 +1380,11 @@ await loadTrackers();
     drawFeed();
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after, talk, triageTalk, forum: topic, uses, told, mistakes: made } = state;
+      after, talk, triageTalk, planTalk, forum: topic, uses, told, mistakes: made } = state;
     const asked = [question?.id, state.notes, state.offer?.choices, state.offer && state.phase.text, state.phase.queued,
       now, state.others, state.halting];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      state.corrects, corrected, after, talk, triageTalk, topic, uses, told, made]);
+      state.corrects, corrected, after, talk, triageTalk, planTalk, topic, uses, told, made]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;

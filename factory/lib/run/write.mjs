@@ -8,7 +8,8 @@ import { asFix, caughtBy, onlyTests, onlyTestsPrompt, problemWithMistake, splitM
 import { isSilent } from "../patches.mjs";
 import { isFunctional, isPom, isTest } from "../paths.mjs";
 import {
-  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
+  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, planTalkPrompt, reopenPlan,
+  riskOf,
 } from "../plan.mjs";
 import { checkOnlyTests, loadBrowser, poms, proveCaught, proveNewTests, proveRed, verifyChange } from "../proof.mjs";
 import { REPRODUCE_ANSWER, browserRules, problemWithFiles, reproduceDetails, reproducePrompt } from "../reproduce.mjs";
@@ -28,7 +29,8 @@ import {
   problemWithNewBrowserTests, raisedRisk, isFileOf, renderingTests, ownRules, testFiles,
 } from "../verify.mjs";
 import {
-  SESSION, approvedPlan, finishStage, fixSession, inSandbox, keepSession, keptIssue, mistakeOf, withFiles,
+  SESSION, answerIn, approvedPlan, finishStage, fixSession, inSandbox, keepSession, keepToDiscuss, keptIssue, mistakeOf,
+  withFiles,
 } from "./common.mjs";
 
 /** Asked once of a session that says so: the run ends when it says it again. */
@@ -131,26 +133,74 @@ async function reproduce({ term, record, config }, outside) {
   }, outside);
 }
 
-/** The Plan stage of a high-risk change. Nothing it writes is kept. */
-async function plan({ term, record, config }, outside) {
+const PLAN_SESSION = { session: "planSession", file: "plan-session.tar" };
+
+/** The rules of the Plan stage, with all that it must know. */
+async function rulesOfPlan(record) {
+  const { data } = record;
+  const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
+  return planPrompt({ issue: await keptIssue(record), triage: triaged, reproduce: reproduced, risk: riskOf(data),
+    previous: data.plan?.previous }, data.plan?.asked);
+}
+
+/**
+ * Runs `ask(name)` in a sandbox with the code that the plan is about, and the files that were `said` before. It is
+ * `small` for one that builds nothing. Nothing that it writes there is kept.
+ */
+async function withPlanned({ record, config, small, said = [] }, ask, outside) {
   const { data } = record;
   const folder = record.path("checkout");
   const url = await outside.checkout(data.repository, folder);
-  const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
-  const prompt = await planPrompt({
-    issue: await keptIssue(record), triage: triaged, reproduce: reproduced,
-    risk: riskOf(data), previous: data.plan?.previous,
-  }, data.plan?.asked);
   const patch = await readFile(record.path(data.review?.sentPatch ?? "reproduce.patch"));
-  term.step(`${data.key}  ${oneLine(data.title)}\nPlan: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-plan`;
-  return inSandbox(name, { record, config, folder, url }, async () => {
+  return inSandbox(name, { record, config, folder, url, small }, async () => {
     if (patch.length > 0) await outside.sendPatch(name, patch);
-    const { result, shown: drawn } = await withFiles({ record, name, of: "plan", said: [] }, () => stageSession({
-      term, record, config, id: "plan", label: "Plan", name, prompt, schema: PLAN_ANSWER, tools: READ_TOOLS,
-    }, outside), outside);
-    return { ...result, drawn };
+    return withFiles({ record, name, of: "plan", said }, () => ask(name), outside);
   }, outside);
+}
+
+/** The Plan stage of a high-risk change. */
+async function plan({ term, record, config }, outside) {
+  const { data } = record;
+  const prompt = await rulesOfPlan(record);
+  term.step(`${data.key}  ${oneLine(data.title)}\nPlan: preparing the sandbox…`);
+  const { result, shown: drawn } = await withPlanned({ record, config }, (name) => stageSession({
+    term, record, config, id: "plan", label: "Plan", name, prompt, schema: PLAN_ANSWER, tools: READ_TOOLS,
+    keep: keepToDiscuss({ record, name, ...PLAN_SESSION }, outside),
+  }, outside), outside);
+  // What was said of an earlier plan is not about this one.
+  if (data.planTalk && !result.stopped) data.planTalk.since = data.planTalk.said.length;
+  return { ...result, drawn };
+}
+
+/**
+ * Has the session that made the plan answer a message of the operator, who has not decided yet, and correct the plan.
+ * As it builds nothing, it does not wait for its turn.
+ */
+async function discussPlan({ term, record, config }, message, outside) {
+  const { data } = record;
+  const talk = data.planTalk ??= { said: [] };
+  const { answer: known, drawn } = data.stages.plan.result;
+  data.stages.plan.attempts += 1;
+  await answerIn(talk, { term, record, message, ...PLAN_SESSION, work: async (from, said) => {
+    // What was said before is about an earlier plan.
+    const { since = 0 } = talk;
+    const prompt = planTalkPrompt({ message,
+      ...!from && { rules: await rulesOfPlan(record), known, said: said.slice(since) } });
+    // The drawing of the plan comes first: see madeFile().
+    const files = [{}, drawn ?? {}, ...said.map((one, at) => at < since ? {} : one)];
+    return withPlanned({ record, config, small: true, said: files }, async (name) => {
+      if (from) await outside.restoreSession(name, await readFile(record.path(PLAN_SESSION.file)));
+      return stageSession({
+        term, record, config, id: "plan", label: "Discussion", name, prompt, schema: PLAN_ANSWER, tools: READ_TOOLS,
+        from, quiet: true, keep: keepToDiscuss({ record, name, ...PLAN_SESSION }, outside),
+        check: async ({ reply }) => reply.trim() ? {} : { problem: "You did not answer the operator in `reply`." },
+      }, outside);
+    }, outside);
+  }, keep: (result) => {
+    const { reply, ...answer } = result.answer;
+    data.stages.plan.result = { ...result, answer, drawn };
+  } });
 }
 
 /**
@@ -528,8 +578,8 @@ export async function prove({ term, record, config }, outside) {
 }
 
 /**
- * Has a high-risk change planned, as often as the operator sends the plan back. Resolves to the exit code when the run
- * goes no further, and to undefined once the fix can be written.
+ * Has a high-risk change planned, as often as the operator sends the plan back, and discussed as long as they want.
+ * Resolves to the exit code when the run goes no further, and to undefined once the fix can be written.
  */
 export async function agreeOnPlan({ term, record, config }, outside) {
   const { data } = record;
@@ -541,13 +591,23 @@ export async function agreeOnPlan({ term, record, config }, outside) {
     const screen = { ...planScreen(answer), details: planDetails(answer, risk) };
     await writePage(record, "plan.md", screen);
     outside.waits?.();
+    let message;
+    const write = { choice: "t", take: (text) => {
+      message = text;
+    } };
     const choice = await term.ask(`${data.key}: ${cannot ? "what to do without a plan" : "approve this plan"}?`, {
       ...cannot ? {} : { a: "approve" }, s: "send back",
       // One that is published is ended on its pull request.
-      ...data.publish?.url ? {} : { r: "stop here for good" }, q: "decide later" }, { view: "plan",
+      ...data.publish?.url ? {} : { r: "stop here for good" }, t: "discuss", q: "decide later" }, { view: "plan", write,
       what: { a: "Claude writes the fix as planned. You review it before anything goes out.",
         s: "You say what is wrong, and Claude makes another plan.",
-        r: "The run ends, and you say why. The issue does not change." } });
+        r: "The run ends, and you say why. The issue does not change.",
+        t: "You ask or correct something. Claude answers, and changes the plan if needed." } });
+    if (choice === "t") {
+      message ??= await term.line("\nWhat do you want to ask or correct? ", { cancel: true });
+      if (message) await discussPlan({ term, record, config }, message, outside);
+      continue;
+    }
     if (choice === "a") {
       data.plan = { ...data.plan, approved: { kinds: risk.kinds, by: data.operator, at: new Date().toISOString() } };
     } else if (choice === "s") {

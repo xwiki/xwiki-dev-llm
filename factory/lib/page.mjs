@@ -239,7 +239,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   const state = () => {
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
-      after, operatorMs = 0, answers = [], look, spared, talk, triageTalk, asked } = data();
+      after, operatorMs = 0, answers = [], look, spared, talk, triageTalk, planTalk, asked } = data();
     return {
       key, title, place: placeOf(data()), source: sourceOf(data()), isNew: Boolean(data().small),
       costUsd, activeMs, operatorMs, answers: answers.length, look: toRead(look), spared, notes, asked,
@@ -253,7 +253,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
-      expected: expectations(data(), shown(data())?.tried), triageTalk, before: data().before,
+      expected: expectations(data(), shown(data())?.tried), triageTalk, planTalk, before: data().before,
       forum: holdSays(data().forum, Date.now()) ?? forumSays(data().forum, Date.now()),
       talk: talk && { ...talk, posts: talk.posts?.map((post) => ({ ...post, pictures: picturesIn(post.text) })) },
       heard: isHeard(data()),

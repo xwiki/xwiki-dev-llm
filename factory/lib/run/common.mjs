@@ -66,10 +66,59 @@ export const giveBack = (talk, why) => {
   return text;
 };
 
+/**
+ * Has Claude answer a `message` of the operator, who has not decided yet, in the discussion `talk`. `work(from, said)`
+ * asks it: `from` is the session to go on with, kept as `session` in the run and in its `file`, and `said` what was
+ * said before. Resolves to what stageSession() does, once `keep(result)` kept it, or to undefined without an answer.
+ */
+export async function answerIn(talk, { term, record, message, session, file, work, keep }) {
+  const { data } = record;
+  const said = [...talk.said];
+  talk.said.push({ by: "operator", text: message });
+  delete talk.unanswered;
+  await record.save();
+  term.step("Discussion: Claude is answering…");
+  const from = existsSync(record.path(file)) ? data[session] : undefined;
+  let result;
+  let shown;
+  try {
+    ({ result, shown } = await work(from, said));
+    if (!result.stopped) await keep(result);
+  } catch (error) {
+    result = { stopped: error.message };
+  }
+  if (result.stopped) {
+    giveBack(talk, oneLine(result.stopped));
+    // The next message goes on with that session once more, then without it.
+    if (from?.failed) delete data[session];
+    else if (from) from.failed = true;
+    await record.save();
+    term.say(`Claude could not answer. ${oneLine(result.stopped)}`);
+    term.say(`Your message was: ${message}`);
+    return undefined;
+  }
+  talk.said.push({ by: "claude", text: result.answer.reply, ...shown });
+  await record.save();
+  return result;
+}
+
+/**
+ * Keeps the session of the sandbox `name`, as `session` in the run and in its `file`, for the discussion of what it
+ * answered. Without it, that only costs more.
+ */
+export const keepToDiscuss = ({ record, name, session, file }, outside) => async ({ id, costUsd }) => {
+  try {
+    await writeFile(record.path(file), await outside.saveSession(name, id));
+    record.data[session] = { id, costUsd };
+  } catch {
+    delete record.data[session];
+  }
+};
+
 /** The approved plan, as the stages that follow it get it; undefined when the change needs none. */
 export const approvedPlan = ({ plan, stages }) => {
   if (!plan?.approved) return undefined;
-  const { outcome, needsAccess, tier, ...answer } = stages.plan.result.answer;
+  const { outcome, needsAccess, tier, reply, ...answer } = stages.plan.result.answer;
   return { ...answer, kinds: plan.approved.kinds, operatorAsked: plan.asked };
 };
 

@@ -155,7 +155,8 @@
     "plan": {
       "model": "opus",
       "budgetUsd": 4,
-      "minutes": 40
+      "minutes": 40,
+      "attempts": 2
     },
     "fix": {
       "model": "opus",

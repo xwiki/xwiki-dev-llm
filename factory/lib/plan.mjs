@@ -1,9 +1,9 @@
 // What makes a change high risk, and the plan that the operator approves before any code of such a change is written.
 import { isFeature } from "./feature.mjs";
 import { hasNoIssue } from "./no-issue.mjs";
-import { HOW_TO_SHOW } from "./made.mjs";
+import { HOW_TO_REPLY, HOW_TO_SHOW } from "./made.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
-import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
+import { BACKGROUND, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
 
 /** What each kind of risk is, for the operator. */
 const KINDS = {
@@ -87,6 +87,8 @@ export const PLAN_ANSWER = object({
   compatibility: text,
   alternatives: text,
   needsAccess: NEEDS_ACCESS,
+  // Only in a discussion: what Claude answers to the operator.
+  reply: REPLY,
 });
 
 export const planScreen = (answer) => ({
@@ -113,3 +115,24 @@ export async function planPrompt(data, asked = []) {
   const wanted = said && `\nWhat the operator said of your earlier plans, to act on:\n\n${said}\n`;
   return `${rules}\n${HOW_TO_SHOW}\n${wanted}\n${asData(data)}`;
 }
+
+/**
+ * What the session is told when the operator writes a `message` about its plan instead of deciding. A session that did
+ * not make the plan gets the `rules`, from planPrompt(), with the plan `known` and what was `said` before.
+ */
+export const planTalkPrompt = ({ message, rules, known, said = [] }) => [
+  rules,
+  rules && `Another session made this plan. Trust it, except for what the message below puts in doubt:\n\n${
+    asData(known).trimEnd()}`,
+  rules && said.length > 0 && `The discussion so far:\n\n${said.map(({ by, text: words }) => `${by}: ${words}`)
+    .join("\n\n")}`,
+  `The operator read your plan, and writes to you before they decide:\n\n${message}`,
+  "Answer them in `reply`, as in a conversation. Look in the code or the knowledge base rather than guess. When you "
+    + "disagree, say why. Then give your whole answer again, changed where you now agree or where they decide "
+    + "otherwise, as the decision is theirs, and the same everywhere else. Every field must agree with the others. "
+    + "Say in `reply` what you changed in the plan, or that it stays as it is.",
+  "Nothing can be built here, as the sandbox is small. When the plan now changes what users see in another way, draw "
+    + "it again, in a file of the same name. Nothing is posted nor created at this step: what the operator wants "
+    + "elsewhere, such as another issue, can be prepared in the discussion of the fix.",
+  HOW_TO_REPLY,
+].filter(Boolean).join("\n\n");

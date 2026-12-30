@@ -673,6 +673,34 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(await texts(".actions.here button"), ["Close BLOG-9 as Duplicate"]);
   });
 
+  test("a plan is discussed on its page, which shows each drawing as it is now", async (t) => {
+    const { term, record, there, texts, redrawn, run } = await open(t);
+    const tier = { level: "high", kinds: ["ui"], why: "A menu changes." };
+    const { triage, reproduce } = record.data.stages;
+    triage.result.answer.tier = tier;
+    record.data.stages = { triage, reproduce, plan: { result: { drawn: { files: ["page.png"], left: [] }, answer: {
+      outcome: "done", problem: "", background: "", picture: { kind: "none", columns: [], rows: [] },
+      change: "Hides three entries.", risk: "R", safety: "S", watchOut: [], tier, steps: [], tests: "",
+      compatibility: "", alternatives: "" } } } };
+    delete record.data.review;
+    delete record.data.publish;
+    await record.save();
+    const write = { choice: "t", take: () => {} };
+    const ask = () => term.ask("BLOG-1: approve this plan?", { a: "approve", t: "discuss", q: "decide later" },
+      { view: "plan", write });
+    ask();
+    await there("#message");
+    assert.deepEqual(await texts("#view figcaption"), ["page.png"]);
+    record.data.planTalk = { said: [{ by: "operator", text: "Hide a fourth" },
+      { by: "claude", text: "It hides four now.", files: ["page.png"] }] };
+    await record.save();
+    await redrawn("#message", ask);
+    // The answer is what they read next, and the plan has the drawing that came with it.
+    assert.deepEqual(await texts(".tabs [aria-current]"), ["Discussion (1)"]);
+    const shown = await run(() => document.querySelector("#view figcaption a").href);
+    assert.equal(new URL(shown).searchParams.get("at"), "3");
+  });
+
   test("what is to be settled before the work starts comes first", async (t) => {
     const { term, record, there, texts } = await open(t);
     record.data.stages = { triage: record.data.stages.triage };
