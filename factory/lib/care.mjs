@@ -1,11 +1,11 @@
 // Care runs: a session looks for one kind of problem in a repository, with a proof of each, and another one tries
 // to refute them. Nothing changes in the extension: the operator reads what is left, and has an issue created for what
 // is worth it, which then goes through the factory as any other.
-import { access, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
 import { CHECK_ANSWER, askSession, problemWithChecks } from "./learn.mjs";
-import { isLarge } from "./modules.mjs";
+import { hasPom, isLarge } from "./modules.mjs";
 import { inTurn } from "./queue.mjs";
 import { checkKey, withLock, writeJson } from "./record.mjs";
 import { git } from "./sandbox.mjs";
@@ -98,8 +98,6 @@ function problemWithCare({ looked, findings }, { project, kind, pictures }) {
   }
   return problemWithNewIssues(findings.map(({ issue }) => issue), project);
 }
-
-const hasPom = (folder) => access(join(folder, "pom.xml")).then(() => true, () => false);
 
 /**
  * Looks for problems of `kind` in the repository that `where` names, as findTarget() reads it, or in the part of it

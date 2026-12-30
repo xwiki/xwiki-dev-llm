@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -35,7 +35,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 /** When the texts are posted. */
 const POSTED = Date.parse("2027-01-01T00:00:00Z");
 /** What the work does outside, where each session gives the next of `answers`. */
-function world(answers, { entries = [pull(), topic()] } = {}) {
+function world(answers, { entries = [pull(), topic()], pom = true } = {}) {
   const seen = { asked: [], repositories: [], posted: [], restored: 0 };
   return { seen, root, partsOf, now: () => POSTED, operator: async () => "Ann",
     readEntry: async (id) => {
@@ -51,6 +51,7 @@ function world(answers, { entries = [pull(), topic()] } = {}) {
     checkout: async (repository, folder) => {
       seen.repositories.push(repository);
       mkdirSync(folder);
+      if (pom) writeFileSync(join(folder, "pom.xml"), "<project/>");
       return "url";
     },
     prepare: async (name, { web }) => {
@@ -311,6 +312,35 @@ test("a change that a check refuses goes back to Claude, and one whose message a
     await send(outside);
     assert.deepEqual(outside.seen.pushed, [["fix", "c1", "abc", undefined]]);
   });
+
+test("a change is only read in a repository that Maven does not build", async () => {
+  const outside = withCode(world([answer([], { code: CODE })], { entries: [toPush(), topic()], pom: false }),
+    ["theirs mine"]);
+  await say("Finish it");
+  assert.equal((await goOn(outside)).stopped, undefined);
+  const [{ code }] = await readWorks(root);
+  assert.deepEqual([outside.seen.verified, code.unbuilt], [[], true]);
+  assert.match(code.checks.join(), /no pom\.xml[^]*It ran nothing/);
+  await send(outside);
+  assert.equal(outside.seen.pushed.length, 1);
+});
+
+test("a change is kept when its checks cannot run, and the next try goes on with it", async () => {
+  const outside = withCode(world([answer([], { code: CODE }), answer([], { code: CODE })],
+    { entries: [toPush(), topic()] }), ["theirs mine", "theirs mine", "theirs mine"]);
+  let templates = 0;
+  outside.readyTemplate = async () => {
+    templates += 1;
+    if (templates === 1) throw new Error("Maven Central is down");
+  };
+  await say("Finish it");
+  assert.match((await goOn(outside)).stopped, /is down/);
+  await goOn(outside);
+  assert.deepEqual([outside.seen.kept, outside.seen.asked[1].resume], [["theirs mine"], "s"]);
+  assert.match(outside.seen.asked[1].prompt, /in the files as you left it: it was stopped/);
+  const [{ code, stopped }] = await readWorks(root);
+  assert.deepEqual([code.commit, stopped], ["X-1: T", undefined]);
+});
 
 test("a session that its cap stops goes on with its files", async () => {
   const outside = withCode(world(["cap", answer(), answer([], { code: CODE })], { entries: [toPush(), topic()] }),
