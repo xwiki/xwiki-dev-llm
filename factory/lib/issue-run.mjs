@@ -223,6 +223,7 @@ export async function runIssue(key, given, { restart = false, restarted, propose
     if (restart) await archiveRecord(key, outer.root);
     const record = await openRecord(key, outer.root);
     const { data } = record;
+    if (data.code) await outer.bringCode(record, outer);
     if (assigned) {
       data.assigned = assigned;
       await record.save();
@@ -282,6 +283,12 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       data.endedAt = new Date(outer.now()).toISOString();
       await record.save();
       await dropBuilt(record);
+      // It is only space: without it, the board tries again when it starts.
+      const kept = await outer.dropCode(record.folder).catch(() => undefined);
+      if (kept) {
+        data.code = kept;
+        await record.save();
+      }
     }
     return code;
   }, outer.root, join("runs", `${key}.lock`));

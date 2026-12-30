@@ -25,6 +25,7 @@ import {
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { leaveOut, leftOut, reviewsBy, takeBack } from "./usual.mjs";
+import { diskUse, tidyRuns } from "./tidy.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 import { watchOf } from "./watch.mjs";
 import { cardsOf } from "../web/before.js";
@@ -649,6 +650,8 @@ export async function openBoard(options = {}, outside = world) {
   const sites = createSites({ root, config, tell: options.tell ?? notify,
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
+  await tidyRuns(root, outside.dropCode);
+  outside.dropTemplates(root).catch(() => {});
   const { login } = outside;
   const pages = await openPages({ addressFile: join(root, "address.json"), ...options, start, leave, care, waiting,
     works, specs, sites, login,
@@ -666,8 +669,8 @@ export async function openBoard(options = {}, outside = world) {
       return { ...found, auto: Boolean(limits.correct?.auto), learning, correcting, refused };
     } },
     report: async () => {
-      const { issues, ...found } = await reportNow();
-      return { ...found, issues, reviews: await learnUsual(issues), ideas: await pastSpecs(root) };
+      const [{ issues, ...found }, disk] = await Promise.all([reportNow(), diskUse(root).catch(() => undefined)]);
+      return { ...found, issues, disk, reviews: await learnUsual(issues), ideas: await pastSpecs(root) };
     },
     ...config.oneDecision && { usual: async (id, out) => {
       const { issues } = await reportNow();

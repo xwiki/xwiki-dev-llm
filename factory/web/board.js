@@ -186,6 +186,14 @@ const resultOf = ({ state, closed, late }) =>
 const FILTERS = { all: ["All", () => true], merged: ["Merged", ({ state }) => state === "merged"],
   others: ["Not merged", ({ state }) => state !== "merged"], wrong: ["Went wrong after the merge", isBad] };
 
+const gigabytes = (size) => size < 0.95 ? "less than 1 GB" : `${Math.round(size)} GB`;
+/** What the factory takes on the disk, in words. */
+export const spaceOf = ({ issues, shared, images, free, needed }) =>
+  `On this disk, the factory takes ${gigabytes(issues + shared + images)}: ${[
+    images > 0 && `its sandboxes ${gigabytes(images)}`, `the issues ${gigabytes(issues)}`,
+    `what they share ${gigabytes(shared)}`].filter(Boolean).join(", ")}. ${free} GB are free, and it waits for ${
+    needed} before it builds. The code of an issue is removed when the issue ends.`;
+
 /** The numbers of all the runs. */
 function drawTotals(root,
   { merged, lastWeek, usual, full, waited, advised, costUsd, costPerMerged, failed, unknown }, el) {
@@ -306,6 +314,7 @@ export function drawReviews(root, reviews, { el, leave }) {
 /** Draws the page of the past issues, in `totals` and `table`, by what `filter` and `search` hold. */
 export function drawPast({ totals, table, filter, search }, data, el) {
   drawTotals(totals, data.totals, el);
+  if (data.disk) totals.append(el("p", spaceOf(data.disk), "why"));
   if (filter.children.length === 0) {
     filter.append(...Object.entries(FILTERS).map(([value, [name]]) => {
       const node = el("option", name);

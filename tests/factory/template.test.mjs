@@ -8,7 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { giveDownloads, missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
 import { loadNewVersions, missingImages, neededImages } from "../../factory/lib/images.mjs";
-import { describeRefused, ensureTemplate } from "../../factory/lib/template.mjs";
+import { describeRefused, dropTemplates, ensureTemplate, templateName } from "../../factory/lib/template.mjs";
 
 test("the template downloads what XWiki did not find when it installed the extension", () => {
   const logs = `Could not transfer artifact org.apache.httpcomponents:httpasyncclient:pom:4.1.4 from/to apache.snapshots
@@ -24,6 +24,29 @@ test("the template downloads what XWiki did not find when it installed the exten
     + "the artifact org.webjars:requirejs:jar:2.3.8 has not been downloaded from it before.";
   assert.deepEqual(missingArtifacts(`${never}\n${never}`), ["org.webjars:requirejs:2.3.8:jar"]);
   assert.deepEqual(missingArtifacts(""), []);
+});
+
+test("a template that serves no more goes, and no other image of Docker Sandboxes", async () => {
+  const DAY = 86_400_000;
+  const image = (name, days) => ({ repository: `docker.io/library/${name.split(":")[0]}`, tag: name.split(":")[1],
+    created_at: new Date(Date.now() - days * DAY).toISOString() });
+  const root = mkdtempSync(join(tmpdir(), "factory-template-test-"));
+  // Its last renewal failed: it is the only one of its repository.
+  mkdirSync(join(root, "renewals"));
+  writeFileSync(join(root, "renewals", "xwiki-factory-blog-3"), "No build\n");
+  const removed = [];
+  const runner = async (_, args) => {
+    if (args.includes("rm")) removed.push(args.at(-1));
+    return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify([image("xwiki-factory:blog-1", 29),
+      image("xwiki-factory:blog-2", 27), image("xwiki-factory:blog-3", 40), image(await templateName(), 90),
+      image("mine:1", 90)])) };
+  };
+  try {
+    assert.deepEqual(await dropTemplates(root, runner), ["xwiki-factory:blog-1"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.deepEqual(removed, ["xwiki-factory:blog-1"]);
 });
 
 test("the Docker images that a test did not find are read from its output", () => {
