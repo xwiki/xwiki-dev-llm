@@ -100,9 +100,9 @@ export async function takeFiles(name, earlier, runner) {
  * undefined when that reply has no such file.
  */
 export async function madeFile(record, { of, at, name }) {
-  const { triageTalk, planTalk, talk, stages } = record.data;
+  const { triageTalk, planTalk, stopTalk, talk, stages } = record.data;
   // What the plan draws has the first place, and its discussion those after.
-  const said = new Map([["triage", triageTalk?.said], ["decision", talk?.said],
+  const said = new Map([["triage", triageTalk?.said], ["decision", talk?.said], ["stop", stopTalk?.said],
     ["plan", [undefined, stages?.plan?.result?.drawn, ...planTalk?.said ?? []]]]).get(of);
   const reply = said?.[at];
   if (!reply?.files?.includes(name)) return undefined;

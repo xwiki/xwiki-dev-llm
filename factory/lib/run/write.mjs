@@ -8,7 +8,7 @@ import { asFix, caughtBy, onlyTests, onlyTestsPrompt, problemWithMistake, splitM
 import { isSilent } from "../patches.mjs";
 import { isFunctional, isPom, isTest } from "../paths.mjs";
 import {
-  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, planTalkPrompt, reopenPlan,
+  PLAN_ANSWER, cannotTake, hasPlan, isHigh, mustPlan, planDetails, planPrompt, planScreen, planTalkPrompt, reopenPlan,
   riskOf,
 } from "../plan.mjs";
 import { checkOnlyTests, loadBrowser, poms, proveCaught, proveNewTests, proveRed, verifyChange } from "../proof.mjs";
@@ -38,6 +38,9 @@ const IS_VULNERABILITY = "You name `security` in the `kinds` of `tier`: the fact
   + "pull request would tell everyone of a vulnerability. Keep it only when someone can already see or do what they "
   + "must not, in the code without your change, and say in `why` who and how. What a mistake in your change could "
   + "cause is not one: name the other kinds for it. If you made no change because of it, make it now.";
+
+const IS_SECRET = "It is about a security problem in code that people already use. A public pull request would tell "
+  + "everyone of it before a release has the fix, so the factory opens none.";
 
 /** Runs builds that no session waits for: their time counts in that of the run. */
 async function counted({ data }, outside, work) {
@@ -375,7 +378,8 @@ export async function fix({ term, record, config }, outside) {
   };
   let confirmed = false;
   const check = async (answer, { base, round, take = () => outside.takePatch(name, base, folder) }) => {
-    const allowed = data.plan?.approved?.kinds;
+    const approved = data.plan?.approved?.kinds;
+    const allowed = approved && data.openly ? [...approved, "security"] : approved;
     const replan = (risk) => {
       reopenPlan(data, risk);
       return { stop: `It needs a plan that you approve. ${risk.why}` };
@@ -391,15 +395,19 @@ export async function fix({ term, record, config }, outside) {
     // There is no code to plan: problemWithFix() refuses any other change.
     const raised = onlyTests(data) || silent ? undefined : raisedRisk({ changes, answer, allowed });
     if (raised) {
-      const cannot = notTaken(raised.kinds, hasNoIssue(data));
+      const cannot = cannotTake(data, raised.kinds);
       if (!cannot && !hasNoIssue(data)) return replan(raised);
-      if (raised.kinds.includes("security") && !confirmed) {
+      const isSecret = raised.kinds.includes("security") && !data.openly;
+      if (isSecret && !confirmed) {
         // It ends the run: the session may have named what a mistake in its change could do.
         confirmed = true;
         return { ask: IS_VULNERABILITY };
       }
       if (cannot) {
-        return { stop: `${cannot} ${raised.why}`, vulnerability: raised.kinds.includes("security") && raised.why };
+        // What else prevents it still does once the operator lets it go on.
+        const others = isSecret ? cannotTake(data, raised.kinds.filter((kind) => kind !== "security")) : cannot;
+        return { stop: [isSecret && IS_SECRET, others, raised.why].filter(Boolean).join(" "),
+          vulnerability: isSecret && raised.why };
       }
       // The operator reads it with the change: there is no plan to approve.
       if (!data.raised?.some(({ why }) => why === raised.why)) data.raised = [...data.raised ?? [], raised];
@@ -587,7 +595,7 @@ export async function agreeOnPlan({ term, record, config }, outside) {
     if (!await finishStage({ term, record, config, id: "plan", label: "Plan", run: plan }, outside)) return 3;
     const { answer } = data.stages.plan.result;
     const risk = riskOf(data);
-    const cannot = answer.outcome === "cannot" ? "No plan was found." : notTaken(risk.kinds);
+    const cannot = answer.outcome === "cannot" ? "No plan was found." : cannotTake(data, risk.kinds);
     const screen = { ...planScreen(answer), details: planDetails(answer, risk) };
     await writePage(record, "plan.md", screen);
     outside.waits?.();

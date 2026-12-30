@@ -22,6 +22,7 @@ import { discuss } from "./run/discuss.mjs";
 import { checkLeft, correctFirst, publish, sumUp, writeFixPage, writeUp } from "./run/publish.mjs";
 import { endedMeanwhile, respond, sendsAlone, sendToMain, tellSent, watch } from "./run/pull.mjs";
 import { dropBuilt, showAlone } from "./run/show.mjs";
+import { discussStop } from "./run/stopped.mjs";
 import { assign, decide } from "./run/triage.mjs";
 import { world } from "./run/world.mjs";
 import { agreeOnPlan, fix, prove } from "./run/write.mjs";
@@ -196,11 +197,12 @@ export async function setAside(key, say, outside = world) {
 
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. One that goes on because the
- * factory was `restarted` leaves out what is only worth it once, until it works or the operator answers. Resolves to
- * the exit code: 0 when the issue is refused or its pull request closed, 3 when the run stopped or waits for the
- * operator.
+ * factory was `restarted` leaves out what is only worth it once, until it works or the operator answers. With a
+ * `message` of the operator about why it stopped, Claude answers it, and it goes no further. Resolves to the exit
+ * code: 0 when the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
  */
-export async function runIssue(key, given, { restart = false, restarted, proposed, taken: asked, small: agreed } = {},
+export async function runIssue(key, given, { restart = false, restarted, proposed, taken: asked, small: agreed,
+  message } = {},
   outer = world) {
   checkKey(key);
   const end = await withLock(async () => {
@@ -239,13 +241,13 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       await record.save();
     }
     given.follow?.(record);
-    delete data.halted;
+    if (!message) delete data.halted;
     let isAgreed = !restarted;
     const agree = () => {
       isAgreed = true;
     };
     const term = keepingAnswers(given, record, { onAnswer: agree });
-    for (const talk of [data.triageTalk, data.planTalk, data.talk]) {
+    for (const talk of [data.triageTalk, data.planTalk, data.talk, data.stopTalk]) {
       if (talk?.said.at(-1)?.by === "factory") talk.said.pop();
       if (talk?.said.at(-1)?.by !== "operator") continue;
       const text = giveBack(talk, "The factory stopped before.");
@@ -254,6 +256,10 @@ export async function runIssue(key, given, { restart = false, restarted, propose
     }
     const outside = { ...hasNoIssue(data) ? asIssue(data, outer) : outer, works: agree, isAgreed: () => isAgreed };
     const context = { term, record, config };
+    if (message) {
+      await discussStop(context, message, outside);
+      return 3;
+    }
     // A run published before the factory watched its pull request.
     if (data.publish?.url && !data.publish.commits) {
       data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };

@@ -19,6 +19,7 @@ import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
 import { hasNoIssue, placeOf, sourceOf } from "./no-issue.mjs";
 import { coverage } from "./reviewer.mjs";
+import { stopOf } from "./stop.mjs";
 import { isLookedAt, toldOf } from "./sum.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
@@ -213,7 +214,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   let notes = [];
   let question;
   let answered;
-  // What the operator can do while nothing is asked: `{ id, choices, write }`, as for a question.
+  // What the operator can do while nothing is asked: `{ id, choices, write, view, title, why, what }`, as for a
+  // question.
   let offer;
   // What they wrote then: it answers the question that this choice leads to.
   let written;
@@ -239,7 +241,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   const state = () => {
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
-      after, operatorMs = 0, answers = [], look, spared, talk, triageTalk, planTalk, asked } = data();
+      after, operatorMs = 0, answers = [], look, spared, talk, triageTalk, planTalk, stopTalk, asked } = data();
     return {
       key, title, place: placeOf(data()), source: sourceOf(data()), isNew: Boolean(data().small),
       costUsd, activeMs, operatorMs, answers: answers.length, look: toRead(look), spared, notes, asked,
@@ -253,7 +255,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
-      expected: expectations(data(), shown(data())?.tried), triageTalk, planTalk, before: data().before,
+      expected: expectations(data(), shown(data())?.tried), triageTalk, planTalk, stopTalk,
+      before: data().before,
       forum: holdSays(data().forum, Date.now()) ?? forumSays(data().forum, Date.now()),
       talk: talk && { ...talk, posts: talk.posts?.map((post) => ({ ...post, pictures: picturesIn(post.text) })) },
       heard: isHeard(data()),
@@ -352,10 +355,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     if (own().status !== "forum") await tell(title.trim());
     return reply;
   };
-  /** Shows `choices` until one is taken, `ms` have passed or `ready` resolves. `write` is the one with a message. */
-  const pause = (ms, choices, ready, { write } = {}) => {
+  /**
+   * Shows `choices` until one is taken, `ms` have passed or `ready` resolves. `write` is the one with a message, in
+   * the discussion of `view`; `why` and `what` are as for ask(). With a `title`, no choice stands out.
+   */
+  const pause = (ms, choices, ready, { write, view, title, why, what } = {}) => {
     goesOn();
-    offer = { id: randomUUID(), choices, write };
+    offer = { id: randomUUID(), choices, write, view, title, why, what };
     // Nothing asked for it: it is not the answer to what comes much later.
     written = undefined;
     changed();
@@ -381,6 +387,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     halting: () => halting,
     refused: () => data().outcome?.state === "refused",
     merged: () => Boolean(data().after?.done),
+    stop: () => stopOf(data()),
     over: () => finished(data()),
     /** The operator knows how the run ended. */
     async see() {

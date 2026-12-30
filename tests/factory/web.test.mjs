@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { openPages } from "../../factory/lib/page.mjs";
 import { report } from "../../factory/lib/report.mjs";
 import { openRecord } from "../../factory/lib/record.mjs";
+import { choicesAt } from "../../factory/lib/stop.mjs";
 import { CHROME, openChrome } from "./chrome.mjs";
 
 const JAVA = "m/src/main/java/A.java";
@@ -895,6 +896,23 @@ describe("the pages in a browser", { skip }, () => {
     await write("#turn textarea", "It is used twice");
     await click("#turn button", "Send");
     assert.equal(await other, "It is used twice");
+  });
+
+  test("a run that stopped says why, and the operator can ask about it", async (t) => {
+    const { term, pages, write, click, texts, there } = await open(t);
+    const [choices, , more] = choicesAt({ id: "triage", why: "A guest can read `it`", secret: true });
+    pages.open("BLOG-1").end("It stopped here.");
+    const next = term.pause(undefined, choices, undefined, more);
+    await there("#message");
+    assert.deepEqual(await texts("#turn h2"), ["What to do about this security problem?"]);
+    assert.deepEqual(await texts("#turn .lead"), ["A guest can read it"]);
+    assert.deepEqual(await texts("#answers button"), ["Try again", "Go on in public", "Discuss"]);
+    assert.deepEqual(await texts("#answers .main"), []);
+    await click("#answers button", "Discuss");
+    await write("#message", "Why?");
+    await click(".say button", "Send");
+    assert.equal(await next, "w");
+    assert.equal(await term.line("What do you want to ask Claude?"), "Why?");
   });
 
   test("an idea leaves the board with its reason, and can come back from the past issues", async (t) => {

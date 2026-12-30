@@ -35,6 +35,10 @@ export function notTaken(kinds = [], noIssue = false) {
   return found.length > 0 ? `This version cannot do it: ${found.join(", and ")}.` : undefined;
 }
 
+/** Why the run of `data` cannot make a change of these `kinds`, but for what the operator said that anyone may know. */
+export const cannotTake = (data, kinds = []) =>
+  notTaken(data.openly ? kinds.filter((kind) => kind !== "security") : kinds, hasNoIssue(data));
+
 /**
  * All that the stages said of the risk: one can add to it, and none can take from it. The reason of the Triage is left
  * out when the plan, which knows more, gives its own for the same kinds.

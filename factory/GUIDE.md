@@ -63,7 +63,7 @@ A usual fix takes less than five minutes of your time. A bigger one, or a new fe
 
 ## When something goes wrong
 
-- **A step stopped:** its page says why, and *Go on* tries again. What was done is kept.
+- **A step stopped:** its page says why. Ask Claude about it there if you want, then *Go on* tries again. What was done is kept.
 - **A session needs a site that is closed:** the page asks you, and says [what it means](README.md#when-a-stage-needs-a-site-that-is-closed).
 - **You no longer want it:** *Take it off the board* leaves what is on GitHub.
 - **The factory itself is wrong:** say so on the [forum](https://forum.xwiki.org/c/development/13), or open a pull request on [xwiki-dev-llm](https://github.com/xwiki/xwiki-dev-llm). The board tells you when a newer version is there, and installs it when you click.

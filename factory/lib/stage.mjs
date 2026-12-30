@@ -2,6 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import { addAccess, covers } from "./access.mjs";
 import { withWorkedAround } from "./session.mjs";
+import { saidSince } from "./stop.mjs";
 import { oneLine } from "./text.mjs";
 import { trackerRules } from "./trackers.mjs";
 
@@ -93,16 +94,18 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
  * it ends the stage at once, and an `ask` is a question to it that is no attempt.
  * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
  * done. `field` is the one of the answer to read, when the session can be asked for several things. A `quiet` one
- * talks with the operator: when its caps stop it, it is asked for what it has.
+ * talks with the operator: when its caps stop it, it is asked for what it has. A `closed` one gets no other site.
  * Resolves to `{ answer, checked }`, with `cut` when that is all it has, or to `{ stopped }`, with `asked` when the
  * operator chose that.
  */
 export async function stageSession(
-  { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, ...first }, outside) {
+  { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, closed, ...first },
+  outside) {
   const { data } = record;
   const state = data.stages[id];
   const limits = config.stages[id];
-  let prompt = from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`;
+  let prompt = [from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`, saidSince(data, id)]
+    .filter(Boolean).join("\n\n");
   let resume = from?.id;
   // A session that goes on counts its cost from its beginning.
   let alreadyUsd = from?.costUsd ?? 0;
@@ -148,7 +151,9 @@ export async function stageSession(
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
     const session = await outside.runSession(name,
-      { prompt, schema: withWorkedAround(schema), model: limits.model, budgetUsd, minutes, tools, resume, quiet });
+      { prompt, schema: withWorkedAround(schema), model: limits.model, budgetUsd, minutes,
+        // Anthropic's servers do the searches, and would send the words of a search out.
+        tools: closed ? tools.filter((tool) => tool !== "WebSearch") : tools, resume, quiet });
     const readAt = outside.now();
     count(readAt - start);
     // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
@@ -156,8 +161,9 @@ export async function stageSession(
     data.costUsd += totalUsd - spentUsd;
     spentUsd = totalUsd;
     await writeFile(record.path(`${id}-${state.attempts}-${round}.jsonl`), session.log);
-    const refusals = await outside.takeRefusals(name);
-    state.refusals.push(...refusals);
+    const refused = await outside.takeRefusals(name);
+    state.refusals.push(...refused);
+    const refusals = closed ? [] : refused;
     // Of one that was cut, nothing says that it needs them.
     state.pending = [];
     for (const text of session.workedAround ?? []) {

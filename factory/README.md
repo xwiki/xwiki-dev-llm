@@ -116,6 +116,8 @@ A page of an issue has its steps at the left, each with its state. It opens on t
 
 While Claude works, **Stop here** ends the stage at once: what earlier stages did is kept, and the issue waits until you click *Go on*. **Take it off the board** does the same and removes it from the board.
 
+**When an issue stopped,** by you or because a stage could not go on, its page says why, and you can ask Claude about it there, or say what to do instead: the stage reads that when you click *Go on*. A stage that finds that its fix is about a vulnerability also stops, as a public pull request would reveal it. It goes on in public only once you say so, with **Go on in public**: when you judge that it is no vulnerability, or that anyone may know of it. The discussion of such a stop has no web.
+
 The **Discussion** tab (**Discuss**) lets you talk about the fix before you decide: ask why it is done that way, or suggest something else. The session that wrote the fix answers, with all it knows, in as many messages as you want. It changes nothing meanwhile. The page lists what you agreed on, and **Apply what we agreed** sends the fix back with that. When Claude recommends a change, you need not answer "yes": the button is then **Do what Claude proposes**, with what you agreed on before.
 
 The Triage and the plan of a high-risk change have a discussion too. The session that wrote the plan answers, looks again in the code when needed, and changes the plan where you agree: *The plan* shows it as it is now, and you approve that one. *Send back* has another plan made from the start.
@@ -340,7 +342,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/sandbox.mjs` | Creating a sandbox, commits in, patch out |
 | `lib/isolation.mjs` | The isolation check |
 | `lib/issue-run.mjs` | A run: its stages in order |
-| `lib/run/` | The steps of a run, and what the operator is asked: `triage.mjs`, `write.mjs` for the test, the plan and the fix, `check.mjs`, `show.mjs`, `publish.mjs`, `discuss.mjs`, `pull.mjs`, `after.mjs` once it is merged, `common.mjs` for what they share, and `world.mjs` for what is outside |
+| `lib/run/` | The steps of a run, and what the operator is asked: `triage.mjs`, `write.mjs` for the test, the plan and the fix, `check.mjs`, `show.mjs`, `publish.mjs`, `discuss.mjs`, `stopped.mjs` for the questions about a stop, `pull.mjs`, `after.mjs` once it is merged, `common.mjs` for what they share, and `world.mjs` for what is outside |
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
 | `lib/sum.mjs`, `stages/sum.md` | What you read first about a fix, corrected once everything was checked |
 | `lib/images.mjs` | The Docker images of the functional tests |
