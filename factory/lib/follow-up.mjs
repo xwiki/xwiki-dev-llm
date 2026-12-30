@@ -93,6 +93,22 @@ export const revertTexts = ({ key, title, branch, undone, commits, build }) => (
   body: `Reverts ${undone}: ${branch} is red since its merge${build ? ` (${build})` : ""}.\n\n${CREDIT}\n`,
 });
 
+const FUNCTIONAL = /^Functional test (\S+?)(:| passes| could not run)(.*)$/;
+const NOT_RUN = /(?:^[*-] | )?\b(?:The f|[Ff])unctional tests? (?:was|were) not run\b.*?\.(?=\s+[^a-z\s]|\s*$)/gm;
+const EXECUTED = /^(#+ Executed Tests) *\n+([^]*?)(?=\n\n#+ [A-Z]|$(?![^]))/m;
+
+/**
+ * `body` with what the factory's functional tests gave, from its `checks`: the session wrote it before they ran. The
+ * same when it has them already.
+ */
+export function withTestsRun(body, checks) {
+  const lines = checks.map((one) => FUNCTIONAL.exec(one)).filter(Boolean).map(([, select, verb, rest]) =>
+    `* \`${select}\`${verb}${verb === " could not run" ? " locally." : rest}`);
+  if (lines.length === 0 || body.includes(lines[0])) return body;
+  return body.replace(EXECUTED, (all, heading, told) => [heading, "Functional tests, on this branch:", lines.join("\n"),
+    told.replace(NOT_RUN, "").replace(/\n{3,}/g, "\n\n").trim()].filter(Boolean).join("\n\n"));
+}
+
 /** What is wrong with the commit message: git and the factory find what a commit is about from these words. */
 export function problemWithFollow({ commit }, { kind, key, commits }) {
   const [first] = commit.split("\n");

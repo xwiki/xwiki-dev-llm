@@ -7,7 +7,7 @@ import { stillMarked } from "../conflict.mjs";
 import { createProposed } from "../discuss.mjs";
 import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, problemWithFollow, revertTexts,
-  titleOf,
+  titleOf, withTestsRun,
 } from "../follow-up.mjs";
 import { askAboutChange, isWaiting, lookAtHold, readChange } from "../forum-wait.mjs";
 import { CLOSE_ANSWER, askFields, fieldsToClose, problemWithClosing } from "../issue-fields.mjs";
@@ -337,6 +337,8 @@ async function followUp({ term, record, config, repository, of }, outside) {
       await record.save();
     }
     if (of.state === "ready") {
+      of.answer.body = withTestsRun(of.answer.body, of.checks);
+      await record.save();
       const choice = await askFollow({ term, key: data.key, of, patch: record.path(`follow-${of.number}.patch`) });
       if (choice === undefined || choice === "q") return false;
       if (choice === "s") {
