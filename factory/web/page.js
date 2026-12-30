@@ -1164,7 +1164,7 @@ await loadTrackers();
     ...watchOut(answer.watchOut), ...part("What was checked", list(checks)),
     tab("Code", diff(`follow-${number}.patch`)),
     tab(SENT, ...part("Commit message", el("p", answer.commit)),
-      ...part("Text of the pull request", el("p", answer.body)))];
+      ...answer.body ? part("Text of the pull request", el("p", answer.body)) : [])];
   const FOLLOWED = { todo: "the factory prepares it next", ready: "waits for you", sending: "being sent",
     sent: "its pull request is open", merged: "merged", closed: "closed without a merge", dropped: "dropped" };
   // A backport waits for the builds of the branch that has the fix.

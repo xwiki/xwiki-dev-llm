@@ -36,6 +36,7 @@ import { hidePullRequest } from "../policy.mjs";
 import { readPlace, sendPost } from "../prepared.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "../projects.mjs";
 import { checkBase, makeCommit, readBranches, sendPullRequest } from "../publish.mjs";
+import { land } from "../land.mjs";
 import { explainCheck, mergePullRequest, pushCommit, readPullRequest, sendReply } from "../pull-request.mjs";
 import { withClones } from "../queue.mjs";
 import { factoryRoot } from "../record.mjs";
@@ -225,7 +226,7 @@ export const world = {
   unpublished, mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
   whoKnows, whyNotAsk, askReview,
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
-  readPolicy: () => readPolicy(), findAdvisory, createAdvisory, openFork, isAdmin,
+  readPolicy: () => readPolicy(), findAdvisory, createAdvisory, openFork, isAdmin, land: inClone(land),
   operator,
   startSites, giveRecorder, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
   trackerUser, keepTrackerUser,

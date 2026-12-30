@@ -85,9 +85,12 @@ export async function releasedIn(key, outside) {
   return now.fix.find((version) => released.includes(version));
 }
 
-/** Whether a run that is over still has comments to look for: until its fix is released, or for `days`. */
-export const isListening = ({ publish, after }, { days }, now) => publish?.ended === "merged" && Boolean(after?.done)
-  && !after.released && now - Date.parse(after.merge.at) < days * DAY_MS;
+/**
+ * Whether a run that is over still has comments to look for: until its fix is released, or for `days`. Nobody writes
+ * about a private one.
+ */
+export const isListening = ({ publish, after, secret }, { days }, now) => publish?.ended === "merged"
+  && Boolean(after?.done) && !secret && !after.released && now - Date.parse(after.merge.at) < days * DAY_MS;
 
 /** Takes up a run that is over again, as there is something to discuss. */
 export function takeUpAgain(data) {

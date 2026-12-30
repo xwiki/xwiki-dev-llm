@@ -27,8 +27,15 @@ export function placeOf(data) {
 /** Where a change without an issue is, before it has a pull request of its own. */
 export const sourceOf = ({ taken, small }) => taken?.url ?? (small && `https://github.com/${small.repository}`);
 
-/** The first line of the commits of a run, which is what git and GitHub show of them. */
-export const headline = (data) => hasNoIssue(data) ? oneLine(data.title) : `${data.key}: ${oneLine(data.title)}`;
+/**
+ * The first line of the commits of a run, which is what git and GitHub show of them. That of a confidential issue does
+ * not have its title.
+ */
+export function headline(data) {
+  if (hasNoIssue(data)) return oneLine(data.title);
+  return data.secret?.restricted && data.publish?.message ? data.publish.message.trim().split("\n")[0].trimEnd()
+    : `${data.key}: ${oneLine(data.title)}`;
+}
 
 /** How the commits of a run start on any branch, whatever became of the title of its issue. */
 export const startOf = (data) => hasNoIssue(data) ? headline(data) : `${data.key}: `;

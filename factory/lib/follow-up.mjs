@@ -160,14 +160,16 @@ export function askAnswer({ term, key, of, why }) {
 }
 
 /** Asks what to do with one that is ready. `take` gets the message to Claude, if any. Resolves to the choice. */
-export function askFollow({ term, key, of, take }) {
-  return term.ask(`${key}: send ${nameOf(of)}?`, { m: "merge it once its checks pass",
-    p: "leave the merge to me", s: "say what to change", x: "drop it", d: "ask Claude",
+export function askFollow({ term, key, of, take, direct = false }) {
+  return term.ask(`${key}: send ${nameOf(of)}?`, {
+    ...direct ? { p: `put it on ${of.branch}` } : { m: "merge it once its checks pass", p: "leave the merge to me" },
+    s: "say what to change", x: "drop it", d: "ask Claude",
     q: "decide later" },
   { view: "after", about: of.number, write: { choice: "d", take }, what: {
     d: "You ask or suggest something about the merged fix. This waits meanwhile.",
     m: "A pull request opens under your name, and the factory merges it when it is green.",
-    p: "A pull request opens under your name, and stays open until you merge it.",
+    p: direct ? `It is one commit on ${of.branch}, under your name, which everyone can read. No CI built it before.`
+      : "A pull request opens under your name, and stays open until you merge it.",
     s: "Claude prepares it again with what you say. Nothing goes out before you agree.",
     x: "It is not made. You can still make it yourself." } });
 }

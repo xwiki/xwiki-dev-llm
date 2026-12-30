@@ -39,6 +39,11 @@ test("a private run can use nothing that publishes", async () => {
   await open.sendPullRequest({ repository: fork, remote });
   await open.pushCommit({ remote });
   assert.equal(sent.length, 2);
+  // The title of a confidential issue does not get to a public branch.
+  const own = asSecret({ key: KEY, title: "A guest can read it", secret: { restricted: true } }, { land: send });
+  await assert.rejects(own.land({ message: "JIRA-1: Fix\n\n* a guest can read it" }), /has the title/);
+  await own.land({ message: "JIRA-1: Read it once" });
+  assert.equal(sent.length, 3);
 });
 
 test("a private run writes to its own issue only when that one is confidential", async () => {

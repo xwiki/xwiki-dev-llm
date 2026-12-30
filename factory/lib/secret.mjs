@@ -1,9 +1,13 @@
 // A run on a vulnerability that is not public: a confidential issue, or a run that found one on its way. It works as
 // any other, but nothing of it goes out: its sessions have no web, and what others could read of it is refused here.
+import { oneLine } from "./text.mjs";
 
 /** What a run does outside that everyone can read, or that asks someone. */
 export const PUBLISHES = ["sendPullRequest", "mergePullRequest", "pushCommit", "sendReply", "sendPost", "postProposal",
   "postText", "postReview", "approvePull", "describePull", "askReview"];
+
+/** What can change in a public issue without a word on what the run found. */
+export const TELLS_NOTHING = ["assignee", "fix", "resolution"];
 
 /** Whether nobody else may know of the run: the operator said so, or a stage found it and they did not answer yet. */
 export const isSecret = ({ secret, openly, stages = {} }) => !openly && Boolean(secret
@@ -61,6 +65,11 @@ export function asSecret(data, outside) {
     sendPullRequest: async (what = {}) => isOwnFork(what.repository) && isOwnFork(what.remote)
       ? outside.sendPullRequest(what) : nothing(),
     pushCommit: async (what = {}) => isOwnFork(what.remote) ? outside.pushCommit(what) : nothing(),
+    // A commit on a public branch: the operator read its message, which must not have the title that nobody can read.
+    land: async (what) => secret?.restricted && what.message.toLowerCase().includes(oneLine(data.title).toLowerCase())
+      ? refused("the message of this commit has the title of its issue.")() : outside.land(what),
+    /** Nobody but those who know of it writes about it. */
+    readRemarks: async () => [],
     linkAdvisory: async (key, url) => key === secretKey(data) ? outside.linkAdvisory(key, url)
       : refused(`${key} is public, and nothing is written there.`)(),
     /** No site can be opened to its sessions. */
@@ -76,7 +85,7 @@ export function asSecret(data, outside) {
       return issue && { ...issue, restricted: false };
     },
     createIssue: (project, issue) => outside.createIssue(project, { ...issue, confidential: true }),
-    correctIssue: async (key, changes) => inSecret(key) || changes.every(({ field }) => field === "assignee")
+    correctIssue: async (key, changes) => inSecret(key) || changes.every(({ field }) => TELLS_NOTHING.includes(field))
       ? outside.correctIssue(key, changes) : refused(`${key} is public, and nothing is written there.`)(),
     attachToIssue: async (key, ...picture) => inSecret(key) ? outside.attachToIssue(key, ...picture)
       : refused(`${key} is public, and nothing is attached there.`)(),
