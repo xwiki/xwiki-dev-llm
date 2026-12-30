@@ -1,5 +1,4 @@
-// The page where a spec is made: what the operator wants, the questions of Claude, then the spec and its issues.
-import { offerPlaces } from "./places.js";
+// The page of a spec: the questions of Claude about what the operator wants, then the spec and its issues.
 import { redraw } from "./redraw.js";
 import { syntaxOf, trackerOf } from "./trackers.js";
 
@@ -18,7 +17,7 @@ export const withRecommended = (choices) => choices.map((one) =>
  * Draws the page in `root`. `render(markdown)` makes the nodes of a text, `figures(files, addressOf)` those of files,
  * and `ask(name, body)` sends what the operator wants.
  */
-export function drawSpecs(root, { places, problem, tokens, specs }, { el, render, figures, ask }) {
+export function drawSpecs(root, { problem, tokens, specs }, { el, render, figures, ask }) {
   // Drawn again while Claude works: what the operator opened, chose or wrote stays.
   const nodes = (selector) => [...root.querySelectorAll(selector)];
   const seen = new Map(nodes("details").map(({ id, open }) => [id, open]));
@@ -195,27 +194,14 @@ export function drawSpecs(root, { places, problem, tokens, specs }, { el, render
       repository || key ? ` (${repository?.split("/")[1] ?? key})` : ""}: ${state}`, [
       ...last ? render(last.understood) : [], settled(spec), ...body,
       row(el("small", `$${costUsd.toFixed(2)} spent`),
-        !thinking && button("Take it off this page", () => ask("spec-close", { started }))),
+        !thinking && button("Take it off the board", () => ask("spec-close", { started }))),
     ], i === 0);
     node.className = "spec";
     return node;
   }
 
-  const [ideaLabel, idea] = field("textarea", "spec-idea", "What do you want, and for whom?", { rows: 5 });
-  const [whereLabel, where] = field("input", "spec-where",
-    "In which repository? Leave it empty to have Claude find it.");
-  const known = offerPlaces(where, places, el);
-  const start = button("Start", () => {
-    const words = idea.value;
-    // It stays when there is nothing to start with.
-    if (words.trim()) idea.value = "";
-    return ask("spec-start", { where: where.value, idea: words });
-  }, true);
   const alert = problem && el("p", problem);
   if (alert) alert.setAttribute("role", "alert");
   redraw(root, [
-    el("p", "For something that has no issue yet. Claude reads the code, then asks you what only you can decide, with "
-      + "what it recommends. In the end you get a spec, and the issues that make it, ready to create."),
-    fold("spec-new", "A new spec", [ideaLabel, idea, whereLabel, where, known, row(start)], specs.length === 0),
-    alert, ...specs.map(draw)]);
+    alert, specs.length === 0 && !alert && el("p", "There is nothing here any more."), ...specs.map(draw)]);
 }

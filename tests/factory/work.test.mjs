@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { linesOf, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
+import { linesOf, nameEntry, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
 import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
-  endWork, goOnWithWork, isClaudesTurn, leftOf, postFromWork, problemWithTexts, readOwn, readWorks, sayInWork,
+  endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, problemWithTexts, readOwn, readWorks, sayInWork,
   sendFromWork,
 } from "../../factory/lib/work.mjs";
 import { publicOf } from "../../factory/lib/run/world.mjs";
@@ -428,6 +428,7 @@ test("the private fork of an advisory is read, and gets reviews only", async () 
     // What GitHub refuses there.
     if (/\/(issues|commits)\//.test(args[1])) return { code: 1, stdout: Buffer.from(""), stderr: refusal };
     if (args[1] === "repos/x/y") return given({ private: true });
+    if (args[1] === "user") return given({ login: "ann" });
     return given(/pulls\/3$/.test(args[1]) ? about : []);
   };
   const entry = await readEntry(PULL, { runner });
@@ -438,6 +439,12 @@ test("the private fork of an advisory is read, and gets reviews only", async () 
   assert.deepEqual(sent.map(([path, { event, body }]) => [path, event, body]), [
     ["repos/x/y/pulls/3/reviews", "COMMENT", `> Which one?\n\nA\n\n${CREDIT}`],
     ["repos/x/y/pulls/3/reviews", "COMMENT", `T\n\n${CREDIT}`]]);
+  // One that the operator starts by its address never gets a card either.
+  about.user = { login: "ann" };
+  const named = await nameEntry(PULL, { runner });
+  assert.deepEqual([named.private, named.theirs], [true, false]);
+  await sayInWork(root, { id: PULL, words: "Review it", entry: named }, NOW);
+  assert.equal(isSecret((await readWorks(root))[0]), true);
   // Checks that could not be read are not "no checks".
   refusal = "HTTP 502";
   await assert.rejects(readEntry(PULL, { runner }), /502/);
@@ -471,6 +478,17 @@ test("an issue or a topic that is restricted is refused", async () => {
   await assert.rejects(readEntry("jira:X-1", { issue: async () => undefined }), /Not everyone can read X-1/);
   await assert.rejects(readEntry("jira:X-1", { issue: async () => ({ restricted: true }) }), /Not everyone/);
   await assert.rejects(readTopic(12, { request: async () => new Response("", { status: 403 }) }), /Not everyone/);
+});
+
+test("what the operator names by its address starts like what the daily close found", async () => {
+  const topic = async () => ({ title: "New event", url: "https://forum/t/12" });
+  assert.deepEqual(await nameEntry("forum:12", { topic }), { title: "New event", theirs: false,
+    steps: [{ id: "forum:12", kind: "topic", url: "https://forum/t/12", label: "forum 12", what: "you started on it",
+      notes: [] }] });
+  const entry = await nameEntry("forum:12", { topic });
+  await sayInWork(root, { id: "forum:12", words: "Who thinks what?", entry }, NOW);
+  assert.equal((await readWorks(root))[0].title, "New event");
+  await assert.rejects(nameEntry("jira:X-1", { issue: async () => undefined }), /Not everyone can read X-1/);
 });
 
 test("a long topic is read from its first post, then its last ones, without the account of the operator", async () => {

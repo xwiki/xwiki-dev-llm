@@ -159,6 +159,42 @@ describe("the pages in a browser", { skip }, () => {
     await page.write("#new", "BLOG-2");
   });
 
+  test("what the operator writes to start something says where it leads, then goes there", async (t) => {
+    const started = [];
+    const asked = [];
+    const { write, click, texts, there, until, run, unfold } = await open(t, { at: "",
+      start: async (key, pull) => {
+        started.push([key, pull]);
+        return pull && "Its title has no issue.";
+      },
+      specs: { start: async ({ idea }) => {
+        asked.push(idea);
+        return STARTED;
+      }, read: async () => ({ tokens: {}, specs: [{ ...spec, idea: asked[0] }, { ...spec, started: "x" }] }) },
+      works: { list: async () => [], read: async (id) => ({ id, entry: { title: "Of the forum", steps: [] } }) } });
+    await there("#new");
+    await unfold();
+    const says = () => texts("#understood");
+    await write("#new", "https://github.com/a/b/pull/7");
+    assert.match((await says())[0], /^A pull request/);
+    await click("#start .main", "Start");
+    await there("#problem a[href='#work/gh%3Aa%2Fb%237']");
+    assert.deepEqual([started, await texts("#problem")],
+      [[["", "gh:a/b#7"]], ["Its title has no issue. Work on it with Claude"]]);
+    await write("#new", "Preview a page as another user");
+    await click("#start .main", "Start");
+    // Only this one, and nothing of the others.
+    await until(() => document.querySelectorAll("#spec:not([hidden]) > .spec").length === 1);
+    assert.deepEqual(asked, ["Preview a page as another user"]);
+    await run(() => {
+      location.hash = "";
+    });
+    await there("#board:not([hidden]) #new");
+    await write("#new", "https://forum.xwiki.org/t/a/12");
+    await click("#start .main", "Start");
+    await until(() => /Of the forum/.test(document.querySelector("#work:not([hidden]) h2")?.innerText));
+  });
+
   test("a conversation with Claude is a card of the board, which opens it", async (t) => {
     const work = { id: "forum:3", title: "Icons", kind: "topic", label: "forum 3", url: "https://f/3", at: STARTED,
       state: "answered", post: 1, posted: 0 };
@@ -904,8 +940,13 @@ describe("the pages in a browser", { skip }, () => {
       await type(" last");
       assert.equal(await valueOf(field), "the last changes");
     };
-    await goesOn({ at: "spec", specs: { read: async () => ({ places: [], tokens: {}, specs: [spec] }) } },
-      "#spec-idea");
+    const answer = { title: "T", understood: "", spec: "", decided: [], later: [], outOfScope: [], issues: [],
+      questions: [{ title: "Q", text: "", why: "", options: [] }] };
+    const asks = { ...spec, thinking: false, waits: true, rounds: [{ files: [], left: [], answer }] };
+    // Another one that Claude works on has the page read again.
+    const specs = [asks, { ...spec, started: "b" }];
+    await goesOn({ at: "spec", specs: { read: async () => ({ tokens: {}, specs }) } },
+      "textarea[id$=note]");
     await goesOn({ at: "care", care: care({ ...search, ended: STARTED }) }, "input[id^=why]");
   });
 

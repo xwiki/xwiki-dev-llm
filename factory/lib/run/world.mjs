@@ -11,7 +11,7 @@ import { commitOf } from "../care.mjs";
 import { causeOf } from "../ci-cause.mjs";
 import { mergeIntoMain, moveOnto, moveToMain } from "../conflict.mjs";
 import { isMerged, isOpen, proveCorrection } from "../correct.mjs";
-import { partsOf, postReview, postText, readEntry } from "../entry.mjs";
+import { nameEntry, partsOf, postReview, postText, readEntry } from "../entry.mjs";
 import { openBase, ownChange } from "../finish.mjs";
 import { openBranch, pickCommits } from "../follow-up.mjs";
 import { judgeAnswers } from "../forum-wait.mjs";
@@ -204,7 +204,8 @@ export const world = {
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
-  comparePatches, limitPatch, canPost, findTopic, postProposal, readTopic, partsOf, readEntry, postReview, postText,
+  comparePatches, limitPatch, canPost, findTopic, postProposal, readTopic, partsOf, readEntry, nameEntry, postReview,
+  postText,
   readPlace, sendPost,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),

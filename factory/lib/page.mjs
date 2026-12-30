@@ -34,6 +34,7 @@ const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/j
   "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
   "redraw.js": ["redraw.js", "text/javascript"], "boxes.js": ["boxes.js", "text/javascript"],
   "before.js": ["before.js", "text/javascript"],
+  "start.js": ["start.js", "text/javascript"],
   "learned.js": ["learned.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
@@ -609,8 +610,9 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
       return response.writeHead(204, HEADERS).end();
     }
     if (Object.hasOwn(SPECS, name) && specs) {
-      await specs[SPECS[name]](body);
-      return response.writeHead(204, HEADERS).end();
+      // The name of a new one, for its page.
+      const said = await specs[SPECS[name]](body) ?? "";
+      return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(said);
     }
     if (Object.hasOwn(WORKS, name) && works) {
       await works[WORKS[name]]({ ...body, id: String(body.id) });

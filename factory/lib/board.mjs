@@ -404,8 +404,8 @@ export async function openBoard(options = {}, outside = world) {
     try {
       const { stopped, idea, rounds } = await thinkSpec({ root, config, started }, outside);
       const { title = idea.split("\n")[0].slice(0, 80), questions = [] } = rounds.at(-1)?.answer ?? {};
-      end = stopped ? `The spec "${title}" stopped. See Write a spec.`
-        : `${title}: ${questions.length > 0 ? "questions for you" : "the spec is written"}. See Write a spec.`;
+      end = stopped ? `The spec "${title}" stopped. See the board.`
+        : `${title}: ${questions.length > 0 ? "questions for you" : "the spec is written"}. See the board.`;
     } catch (error) {
       specProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
     } finally {
@@ -417,14 +417,17 @@ export async function openBoard(options = {}, outside = world) {
   const asked = (action) => async (body) => {
     specProblem = undefined;
     try {
-      await action(body);
+      return await action(body);
     } catch (error) {
       specProblem = error.message;
+      return undefined;
     }
   };
   const specs = config.spec && {
     start: asked(async ({ where, idea }) => {
-      think(await newSpec({ root, config, where, idea }, outside));
+      const started = await newSpec({ root, config, where, idea }, outside);
+      think(started);
+      return started;
     }),
     answer: asked(async (body) => {
       await answerSpec(root, body);
@@ -441,7 +444,7 @@ export async function openBoard(options = {}, outside = world) {
     file: (of) => specFile(root, of),
     read: async () => {
       const all = await readSpecs(root);
-      return { places: await places(), problem: specProblem, tokens: missing(all),
+      return { problem: specProblem, tokens: missing(all),
         specs: all.map(({ session, ...spec }) =>
           ({ ...spec, thinking: thinking.has(spec.started), waits: !isClaudes(spec) })) };
     } };
@@ -482,8 +485,10 @@ export async function openBoard(options = {}, outside = world) {
       workProblems.set(body.id, error.code === "BUSY" ? "Claude is at work on it: wait for its end." : error.message);
     }
   };
-  const entryOf = async (id) =>
-    (await readWaiting(root))?.ranked?.units.find(({ steps }) => steps.some((step) => step.id === id));
+  /** What the operator started on by its address, which the daily close does not list. */
+  const named = new Map();
+  const entryOf = async (id) => (await readWaiting(root))?.ranked?.units
+    .find(({ steps }) => steps.some((step) => step.id === id)) ?? named.get(id);
   const works = config.waiting && config.work && {
     say: inWork(async ({ id, words, texts }) => {
       await sayInWork(root, { id, words, texts, entry: await entryOf(id) }, outside.now());
@@ -507,8 +512,14 @@ export async function openBoard(options = {}, outside = world) {
     read: async (id) => {
       const found = (await readWorks(root)).find((one) => one.id === id);
       if (found) delete found.session;
-      const entry = await entryOf(id);
-      return { id, entry, work: found, secret: isSecret(found ?? { steps: entry?.steps ?? [] }),
+      let entry = await entryOf(id);
+      if (!found && !entry) {
+        workProblems.delete(id);
+        await outside.nameEntry(id).then((one) => named.set(id, one),
+          (error) => workProblems.set(id, error.message));
+        entry = named.get(id);
+      }
+      return { id, entry, work: found, secret: isSecret(found ?? { steps: [], ...entry }),
         thinking: working.has(id), doing: workSteps.get(id),
         problem: workProblems.get(id) };
     } };

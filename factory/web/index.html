@@ -35,13 +35,14 @@
   <details id="more">
     <summary>Start something new</summary>
     <form id="start">
-      <label for="new">Work on an issue</label>
-      <input id="new" name="key" placeholder="BLOG-273" autocomplete="off" required>
+      <label for="new">What do you want to work on?</label>
+      <textarea id="new" rows="1" placeholder="An issue, a pull request, a forum topic, or an idea in your own words"
+        autocomplete="off" aria-describedby="understood"></textarea>
       <button class="main">Start</button>
-      <button id="propose" type="button" hidden>Suggest issues</button>
-      <a href="#spec">Write a spec</a>
-      <a href="#care">Look for problems</a>
+      <p id="understood" role="status"></p>
       <p id="problem" role="alert"></p>
+      <button id="propose" type="button" hidden>Suggest issues</button>
+      <a href="#care">Look for problems</a>
     </form>
     <form id="easy" hidden>
       <label for="easy-count">Fix the easiest</label>

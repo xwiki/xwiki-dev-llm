@@ -81,7 +81,10 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 #easy-count { width: 5em; }
 #easy-projects { width: 12em; }
 #start label, #easy label { margin: 0; }
-#start p { margin: 0; width: 100%; }
+#start p { margin: 0; width: 100%; max-width: none; }
+#start p:empty { display: none; }
+#understood { color: var(--soft); }
+#new { width: min(640px, 100%); min-height: 44px; field-sizing: content; max-height: 40vh; font: inherit; }
 input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; min-height: 44px; padding: 8px 12px; width: 12em; }
 .stages { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin: 28px 0; }

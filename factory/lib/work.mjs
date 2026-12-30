@@ -75,7 +75,8 @@ export async function sayInWork(root, { id, words, texts = [], entry }, now) {
     if (!entry) throw new Error("This does not wait for you any more.");
     await rm(path(), { recursive: true, force: true });
     await mkdir(path(), { recursive: true });
-    return save(root, { id, title: entry.title, steps: entry.steps, at, costUsd: 0, rounds: [{ said, at }] });
+    return save(root, { id, title: entry.title, steps: entry.steps, private: entry.private, at, costUsd: 0,
+      rounds: [{ said, at }] });
   }
   return withWork(root, id, (work) => {
     if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");

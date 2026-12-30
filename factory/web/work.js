@@ -70,7 +70,7 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
   const say = (words) => ask("work-say", { id, words,
     texts: [...fields].map(([number, node]) => ({ number, text: node.value })) });
   const shown = entry ?? work;
-  if (!shown) return redraw(root, [el("p", "This does not wait for you any more.")]);
+  if (!shown) return redraw(root, [el("p", problem ?? "This does not wait for you any more.")]);
 
   const rounds = work?.rounds ?? [];
   const answered = rounds.at(-1)?.answer;
