@@ -517,7 +517,7 @@ async function openAgain({ term, record, comment }, outside) {
  */
 async function tellOfTopic({ term, record }, outside) {
   const { after, forum } = record.data;
-  if (!forum?.change || forum.unsure || after.proposedOn === forum.id) return;
+  if (!forum?.change || forum.unsure || forum.held || after.proposedOn === forum.id) return;
   after.keptOpen = !after.released;
   await openAgain({ term, record, comment: `A change of this fix is proposed on the forum: ${forum.url}` }, outside);
   after.proposedOn = forum.id;
@@ -880,7 +880,8 @@ export async function closeOut({ term, record, config }, outside) {
     }
     const sent = followUps.filter(({ state }) => state === "sent");
     const waiting = after.branches.filter((one) => !final(one) && !isBusy(one)).map(({ name }) => name);
-    const forum = data.forum?.change && `the forum, until ${day(data.forum.waits.until)}`;
+    const forum = data.forum?.change
+      && (data.forum.held ? "a moderator of the forum" : `the forum, until ${day(data.forum.waits.until)}`);
     if (after.keptOpen && !forum && sent.length + waiting.length === 0) {
       show(`After the merge: ${data.key} is open again. Ask Claude for the change, or say that nothing more is to do`);
     } else if (sent.length + waiting.length > 0 || forum) {

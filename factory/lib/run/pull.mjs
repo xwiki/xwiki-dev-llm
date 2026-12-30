@@ -567,7 +567,8 @@ export async function watch({ term, record, config }, outside) {
         if (["green", "red"].includes(now) && (!mine || review)) wait = QUIET_MS;
         const wants = [first && `it waits until ${first.key} is solved: "${first.title}"`,
           due && "the forum does not answer, so it is not merged yet",
-          held && `not to merge before ${day(data.forum.waits.until)}, as you told the forum`,
+          held && data.forum.held ? "a moderator of the forum must approve your topic first"
+            : held && `not to merge before ${day(data.forum.waits.until)}, as you told the forum`,
           review].filter(Boolean).join(". ");
         await show(wants ? `Watching the pull request: ${wants}. ${CHECKED[now]}` : (mine ? TO_MERGE : WATCHED)[now],
           now === "green" && !mine && !wants && "the checks of the pull request pass");

@@ -159,9 +159,12 @@ export async function allRuns(root) {
 /** The answers of a `forum` topic that came since the operator chose to wait for them. */
 export const newAnswers = ({ answers, waits }) => answers.filter(({ number }) => number > (waits?.last ?? 0));
 
-/** Whether nothing is to do before someone answers on the forum, or until it lasted for too long. */
+/**
+ * Whether nothing is to do before someone answers on the forum, or until it lasted for too long. Nobody can answer a
+ * topic that a moderator must approve first.
+ */
 export const isWaiting = (forum, now) =>
-  Boolean(forum?.waits) && newAnswers(forum).length === 0 && now < Date.parse(forum.waits.until);
+  Boolean(forum?.held || (forum?.waits && newAnswers(forum).length === 0 && now < Date.parse(forum.waits.until)));
 
 /**
  * The kept runs, each with whether it is over, and whether the factory started it and the operator did not decide: on

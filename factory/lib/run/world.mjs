@@ -15,7 +15,7 @@ import { partsOf, postReview, postText, readEntry } from "../entry.mjs";
 import { openBase, ownChange } from "../finish.mjs";
 import { openBranch, pickCommits } from "../follow-up.mjs";
 import { judgeAnswers } from "../forum-wait.mjs";
-import { canPost, postProposal, readTopic } from "../forum.mjs";
+import { canPost, findTopic, postProposal, readTopic } from "../forum.mjs";
 import { browsersIn, knownImages } from "../images.mjs";
 import { easiestIssues } from "../intake.mjs";
 import { checkIsolation } from "../isolation.mjs";
@@ -204,7 +204,7 @@ export const world = {
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
-  comparePatches, limitPatch, canPost, postProposal, readTopic, partsOf, readEntry, postReview, postText,
+  comparePatches, limitPatch, canPost, findTopic, postProposal, readTopic, partsOf, readEntry, postReview, postText,
   readPlace, sendPost,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),

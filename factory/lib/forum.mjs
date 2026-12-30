@@ -1,5 +1,6 @@
 // The proposal of an issue on forum.xwiki.org, which the operator posts under their name once they agree to its text.
 import { readFile, writeFile } from "node:fs/promises";
+import { heldTopic } from "./forum-wait.mjs";
 import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
 import { oneLine } from "./text.mjs";
@@ -102,6 +103,21 @@ export async function postProposal({ title, category, tags, body, pictures },
   return posted.topic_id && `${FORUM}/t/${posted.topic_slug}/${posted.topic_id}`;
 }
 
+/** What the forum may change in a title: its case, its spaces and its punctuation. */
+const lettersOf = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** The address of the operator's topic `title`, posted at `since`; undefined while a moderator has not approved it. */
+export async function findTopic({ title, since }, { headers = account(), request = fetch } = {}) {
+  const as = { headers, request };
+  const name = headers["Api-Username"] ?? (await ask("/session/current.json", {}, as)).current_user.username;
+  const { topic_list: { topics } } = await ask(
+    `/topics/created-by/${encodeURIComponent(name)}.json?order=created`, {}, as);
+  // An older one can have the same title. The clocks differ a little.
+  const from = Date.parse(since) - 600_000;
+  const found = topics.find((one) => lettersOf(one.title) === lettersOf(title) && Date.parse(one.created_at) >= from);
+  return found && `${FORUM}/t/${found.slug}/${found.id}`;
+}
+
 /** What a topic says, its first post and the last ones, as anyone can read it. */
 export async function readTopic(id, { most = 60, request = fetch } = {}) {
   const as = { headers: {}, request };
@@ -199,10 +215,10 @@ export async function offerProposal({ term, record }, outside) {
     return undefined;
   }
   if (data.proposalUrl) answer.agreement.link = data.proposalUrl;
-  else data.proposalHeld = true;
+  else data.forum = heldTopic({ title: answer.proposal.title }, outside.now());
   delete data.proposalTried;
   await record.save();
   term.say(data.proposalUrl ? `The proposal is posted: ${data.proposalUrl}`
-    : "The forum shows the proposal once a moderator approves it. Then give its address in the discussion.");
+    : "The forum shows the proposal once a moderator approves it. The factory looks for it, then follows the answers.");
   return undefined;
 }
