@@ -103,16 +103,19 @@ export async function readEntry(id, { runner = run, topic = readTopic, issue = t
 }
 
 const KINDS = { "pull request": "pr", topic: "topic", issue: "issue" };
+/** The entry as a step of what waits for the operator, where `what` says what there is to do. */
+export const stepOf = ({ id, kind, url }, what) => ({ id, kind: KINDS[kind], url, what, notes: [],
+  label: id.startsWith("forum:") ? id.replace(":", " ") : id.split(/[:/]/).at(-1) });
+
 /**
  * What the daily close would say of the step `id`, which the operator named by its address. It fails when it cannot
  * be read.
  */
 export async function nameEntry(id, sources = {}) {
-  const { kind, title, url, author, private: known } = await readEntry(id, sources);
+  const entry = await readEntry(id, sources);
+  const { kind, title, author, private: known } = entry;
   const theirs = kind === "pull request" && author !== (await gh(["user"], {}, sources.runner ?? run)).login;
-  const label = id.startsWith("forum:") ? id.replace(":", " ") : id.split(/[:/]/).at(-1);
-  return { title, ...known && { private: true }, theirs,
-    steps: [{ id, kind: KINDS[kind], url, label, what: "you started on it", notes: [] }] };
+  return { title, ...known && { private: true }, theirs, steps: [stepOf(entry, "you started on it")] };
 }
 
 const signed = (text) => `${text.trim()}\n\n${CREDIT}`;

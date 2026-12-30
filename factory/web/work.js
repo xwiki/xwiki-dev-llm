@@ -7,13 +7,15 @@ import { redraw } from "./redraw.js";
 /** The private fork of a security advisory. Another private repository is known once Claude read it. */
 const SECRET = /-ghsa-/;
 
+const FINISH = "Finish its code";
 /** What one click asks, as `[name, words]`, for what waits: its kinds, and whether it is the work of someone else. */
 export function startsOf({ steps, theirs }) {
-  const [pull, topic, issue] = ["pr", "topic", "issue"].map((one) => steps.some(({ kind }) => kind === one));
+  const [pull, topic, issue] = ["pr", "topic", "issue"].map((one) =>
+    steps.some(({ kind, added }) => kind === one && !added));
   return [
     pull && theirs && ["Review it", "Review this pull request, and write the comments to post."],
     (topic || (pull && !theirs)) && ["Draft my answers", "Draft my answers to what waits for one."],
-    pull && !steps.some(({ id }) => SECRET.test(id)) && ["Finish its code",
+    pull && !steps.some(({ id }) => SECRET.test(id)) && [FINISH,
       "Do what is left to do in the code of this pull request, and draft the answers to its reviewers."],
     pull && ["What is left to do?", "What is left to do before it can be merged, and by whom?"],
     topic && ["Who thinks what?", "Who thinks what, what is agreed, and what is still open?"],
@@ -35,9 +37,10 @@ const chose = {};
 /** Where a text goes, in a few words. */
 function placeOf({ on, to, path, line }) {
   const name = on.slice(on.indexOf(":") + 1);
-  if (path) return `${path.split("/").at(-1)}, line ${line}`;
-  if (on.startsWith("forum:")) return to ? `Answer to the post ${to}` : "Answer in the topic";
-  if (on.startsWith("gh:")) return to ? `Answer to a comment on ${name.split("/")[1]}` : "On the whole pull request";
+  if (path) return `${path.split("/").at(-1)}, line ${line} of ${name.split("/")[1]}`;
+  if (on.startsWith("forum:")) return to ? `Answer to the post ${to} of topic ${name}` : `Answer in the topic ${name}`;
+  if (on.startsWith("gh:")) return to ? `Answer to a comment on ${name.split("/")[1]}`
+    : `On the whole pull request ${name.split("/")[1]}`;
   return `Comment on ${name}`;
 }
 
@@ -122,7 +125,8 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
    */
   function texts() {
     const all = answered.texts.map((text, i) => ({ ...text, number: i + 1 }));
-    const isNew = ({ on, to }) => on.startsWith("gh:") && !to;
+    const pull = all.find(({ on, to }) => on.startsWith("gh:") && !to)?.on;
+    const isNew = ({ on, to }) => on === pull && !to;
     const review = all.filter(isNew).map((text) => card(text, true));
     const unread = review.filter(({ read }) => read);
     const others = all.filter((text) => !isNew(text)).map((text) => card(text));
@@ -130,7 +134,7 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
       + "Claude. It approves nothing.", "why");
     return [
       review.length > 0 && { name: `Comments (${review.length})`, content: [
-        el("p", `On ${all.find(isNew).on.slice("gh:".length)}, as one review.`), ...review.map(({ node }) => node),
+        el("p", `On ${pull.slice("gh:".length)}, as one review.`), ...review.map(({ node }) => node),
         unread.length > 0 && row(button("Post what is ticked", () => {
           const chosen = unread.map(({ read }) => read()).filter(Boolean);
           return chosen.length > 0 && ask("work-post", { id, texts: chosen });
@@ -158,7 +162,7 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
   const keys = shown.steps.some(({ kind }) => kind === "pr") ? []
     : shown.steps.filter(({ kind }) => kind === "issue").map((step) => step.id.split(":")[1]);
   const [wordsLabel, words] = area("work-words", rounds.length === 0 ? "Or say what you want"
-    : "Go on: ask, correct, or say what to change");
+    : "Or say anything else: a question, a correction, an answer to write, a change of the code");
   // It stays until the factory has it.
   if (words.value.trim() && words.value.trim() === rounds.at(-1)?.said) words.value = "";
   const speak = [wordsLabel, words, row(button("Send", () => words.value.trim() && say(words.value)))];
@@ -193,11 +197,17 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
         el("p", work.stopped || "The factory was closed while Claude worked on it."),
         row(button("Go on", () => ask("work-again", { id }), true))], parts: [before, about] };
     }
-    const next = answered.next.length > 0 && row(...answered.next.map((text) => button(text, () => say(text))));
-    return { ...step, ...left > 0 ? { state: "done" } : { state: "waiting", says: "Read the answer" },
+    // Doing the change oneself is always a way, even after a review.
+    const finish = !work.code && startsOf(shown).find(([name]) => name === FINISH);
+    const asks = [...answered.next.map((text) => [text, text]), ...finish ? [finish] : []];
+    const next = asks.length > 0 && row(...asks.map(([name, wanted]) => button(name, () => say(wanted))));
+    const toRead = left > 0 && row(button(left === 1 ? "Read what goes out" : `Read the ${left} that go out`,
+      () => show("out"), true));
+    return { ...step,
+      ...left > 0 ? { state: "done", says: "Claude answered" } : { state: "waiting", says: "Read the answer" },
       top: [el("h2", "What Claude answered")],
       parts: [{ name: "The answer", content: [el("p", rounds.at(-1).said, "mine"),
-        el("div", render(answered.reply), "said"), next, ...speak,
+        el("div", render(answered.reply), "said"), toRead, next && el("h3", "What next?"), next, ...speak,
         toIssues && row(toIssues, el("small", "Claude asks you what is still open, then writes the issues. This "
           + "conversation goes with it, and nothing is created before you say so."))] }, before, about] };
   }
@@ -214,7 +224,8 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
         && answered.texts.some(({ on, posted: at }) => on === work.code.on && !at);
       return { ...step, state: "waiting", says: `${left} to read`, top: [
         el("h2", left === 1 ? "Read it, then send it" : `Read these ${left}, then send them`),
-        early && el("p", "Send the change first: what follows may say that it is there.")], parts };
+        early && el("p", "Send the change first: what follows may say that it is there."),
+        row(button("Ask Claude for something else", () => show("discussion")))], parts };
     }
     if (!parts.some(Boolean)) {
       return { ...step, state: "todo", says: "Nothing yet", top: [el("h2", "Nothing goes out yet"),
@@ -225,14 +236,15 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
       top: [el("h2", isYours ? "The factory does not send all of it" : "What went out")], parts };
   }
 
-  const steps = [discussion(), goesOut()];
-  const now = left > 0 ? "out" : "discussion";
-  const at = `${id} ${rounds.length} ${now} ${Boolean(answered)}`;
-  const { step: current = now, open = {} } = chose[at] ?? {};
-  const nav = el("nav", stepsAs(steps, { shown: current, el, open: (to) => {
+  const at = `${id} ${rounds.length} ${Boolean(answered)}`;
+  // The answer comes first: it can say what to know of the texts, or ask something.
+  const { step: current = "discussion", open = {} } = chose[at] ?? {};
+  function show(to) {
     chose[at] = { step: to, open };
     drawWork(root, data, { el, render, ask, begin, diff });
-  } }), "steps");
+  }
+  const steps = [discussion(), goesOut()];
+  const nav = el("nav", stepsAs(steps, { shown: current, el, open: show }), "steps");
   nav.setAttribute("aria-label", "Steps of the conversation");
   const ways = el("div", [work && !thinking && button(secret ? "End this conversation" : "Take it off the board", () =>
     ask("work-end", { id }))].filter(Boolean), "ways");
