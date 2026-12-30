@@ -1,0 +1,50 @@
+{
+  "file": {
+    "questions": [
+      "How do I test my change to the XWiki Debian packages?",
+      "How do I run the Docker test for the Debian packages against my own build?",
+      "How do I make sure the Debian package test uses my changed WAR and not an old snapshot?",
+      "Why does apt fail with unmet dependencies xwiki-common when running the Debian Docker test?",
+      "Where do I find the service log when the Debian package test fails?"
+    ],
+    "aliases": [
+      "xwiki debian package",
+      "deb package",
+      "xwiki-platform-distribution-debian",
+      "xjetty package",
+      "systemd docker test"
+    ]
+  },
+  "sections": {
+    "Testing a change of the Debian packages": {
+      "questions": [
+        "How do I run the Debian packages Docker test so it uses my local changes?",
+        "My Debian package test passes but it seems to test an old version, why?",
+        "Which Maven command runs the Debian packages test with jetty instead of Tomcat?",
+        "Where is the service log for the Debian package Docker test?",
+        "Does the Debian packages Docker test cover only the latest Tomcat with MariaDB, and how do I switch it to the xjetty packages?"
+      ],
+      "aliases": [
+        "debian packaging test",
+        "xwiki deb integration test",
+        "docker systemd package test",
+        "xjetty docker test",
+        "xwiki.test.ui.servletEngine"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "testing/running-docker-its.md",
+      "testing/docker-test-framework.md"
+    ],
+    "applies-to": [
+      "**/xwiki-platform-distribution-debian/**"
+    ]
+  },
+  "source_hash": "fd1d00dfc04781999f3a6bc755325e9663d9bd52a4876e4bd31036e58037d154",
+  "file_hash": "86171c1d472c9880d72af9ffcaa21b1fab98c96e61a2a28ffefd2c33a0d89982",
+  "section_hashes": {
+    "Testing a change of the Debian packages": "b5777b9c6239bb6f9db0b141d2265fffcdc946b61eac0746532b167544e68e0d"
+  }
+}
