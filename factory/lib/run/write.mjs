@@ -341,7 +341,7 @@ export async function fix({ term, record, config }, outside) {
       if (raised.kinds.includes("security") && !confirmed) {
         // It ends the run: the session may have named what a mistake in its change could do.
         confirmed = true;
-        return { problem: IS_VULNERABILITY };
+        return { ask: IS_VULNERABILITY };
       }
       return { stop: `${cannot} ${raised.why}`, vulnerability: raised.kinds.includes("security") && raised.why };
     }

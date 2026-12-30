@@ -2881,6 +2881,16 @@ test("a fix that only names what a mistake could do is not stopped as a vulnerab
   assert.equal(seen.verified.length, 1);
 });
 
+test("a vulnerability that the last attempt finds is told as one", async () => {
+  const high = { ...FIXED, tier: { level: "high", kinds: ["security"], why: "It hides an XSS." } };
+  const verified = ["A", "B", "C", "D"].map((name) => ({ log: "maven", problem: `${name} is red`, checks: [] }));
+  const { seen, go } = accepted({ verified, sessions: [{ answer: REPRODUCED },
+    ...verified.map(() => ({ answer: FIXED })), { answer: high }, { answer: high }] });
+  assert.equal(await go(), 3);
+  assert.match(saved().stages.fix.stopped, /security problem.*XSS/);
+  assert.deepEqual(seen.searched, ["BLOG", "It hides an XSS."]);
+});
+
 const NOTE = "a/C.xml:L3\nUse the helper";
 
 test("an approved fix is remembered, and the next start asks nothing", async () => {
