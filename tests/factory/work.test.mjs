@@ -6,7 +6,8 @@ import { afterEach, beforeEach, test } from "node:test";
 import { linesOf, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
 import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
-  endWork, goOnWithWork, isClaudesTurn, postFromWork, problemWithTexts, readOwn, readWorks, sayInWork, sendFromWork,
+  endWork, goOnWithWork, isClaudesTurn, leftOf, postFromWork, problemWithTexts, readOwn, readWorks, sayInWork,
+  sendFromWork,
 } from "../../factory/lib/work.mjs";
 import { publicOf } from "../../factory/lib/run/world.mjs";
 import { startsOf } from "../../factory/web/work.js";
@@ -143,6 +144,12 @@ test("only what the operator posts goes out, with their words, and never twice",
   await say("Go on");
   await goOn(outside);
   assert.match(outside.seen.asked[1].prompt, /They posted these texts[^]*"Mine"[^]*https:\/\/x\/review/);
+});
+
+test("what an answer leaves to the operator is counted, without what they cannot post from here", () => {
+  const rounds = [{ answer: { texts: [text(), text({ posted: "https://x/1" }), text({ security: true })] } }];
+  assert.deepEqual(leftOf({ rounds, code: {} }), { post: 1, posted: 1, send: true, sent: false });
+  assert.deepEqual(leftOf({ rounds, code: { sent: "https://x/c" } }), { post: 1, posted: 1, send: false, sent: true });
 });
 
 test("what the operator changed in a text goes with their next question", async () => {

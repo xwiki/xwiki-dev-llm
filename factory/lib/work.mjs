@@ -44,6 +44,13 @@ const withWork = (root, id, action) => withLock(async () => {
 /** Whether Claude has to answer. */
 export const isClaudesTurn = ({ rounds }) => !rounds.at(-1).answer;
 
+/** What the last answer leaves to the operator: how many texts to `post`, and whether a change is to `send`. */
+export function leftOf({ rounds, code }) {
+  const { texts } = rounds.at(-1).answer;
+  return { post: texts.filter(({ posted, security }) => !posted && !security).length,
+    posted: texts.filter(({ posted }) => posted).length, send: Boolean(code && !code.sent), sent: Boolean(code?.sent) };
+}
+
 /** What the operator works on with Claude and did not end, the last one first. */
 export async function readWorks(root) {
   const names = (await readdir(folderOf(root)).catch(() => [])).filter((name) => !name.endsWith(".lock"));

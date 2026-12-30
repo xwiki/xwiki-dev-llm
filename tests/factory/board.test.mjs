@@ -42,14 +42,14 @@ function keep(key, data) {
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
 async function open({ learn, login, told = [], intake, easy, easiest, issues = [], searches = [], remarks,
-  released = [], budgetUsd = 10 } = {}) {
+  released = [], budgetUsd = 10, limits, more } = {}) {
   const outside = {
     now: Date.now, root, login, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
       ...remarks && { remarks: { everyMinutes: 60, days: 120 } },
-      run: { budgetUsd }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+      ...limits, run: { budgetUsd }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";
@@ -73,6 +73,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
     runSession: () => new Promise((resolve, reject) => {
       sessions.push(() => reject(new Error("The session broke in /Users/me")));
     }),
+    ...more,
   };
   pages = await openBoard({ log: () => {}, tell: async (text) => told.push(text), show: async () => {} }, outside);
   return outside;
@@ -405,6 +406,29 @@ test("the board says why Claude does not answer on this machine, until it does",
   answer = { result: "ok" };
   await post("login", {});
   assert.equal(login.problem(), undefined);
+});
+
+test("what the operator asks about what waits is told apart: at work, in the queue, stopped", async () => {
+  const ids = ["gh:x/y#1", "gh:x/y#2", "gh:x/y#3"];
+  mkdirSync(join(root, "waiting"));
+  writeFileSync(join(root, "waiting", "waiting.json"), JSON.stringify({ at: new Date().toISOString(), ranked: {
+    units: ids.map((id) => ({ title: id, steps: [{ id }] })) } }));
+  const reads = [];
+  await open({ limits: { waiting: {}, work: {} }, more: { now: () => 1000,
+    readEntry: () => new Promise((resolve, reject) => reads.push(reject)) } });
+  for (const id of ids) await post("work-say", { id, words: "Review it" });
+  const states = async () => {
+    const { works } = await (await fetch(`${pages.url}waiting`)).json();
+    return ids.map((id) => {
+      const { state, since, ahead } = works.find((one) => one.id === id);
+      return [state, since, ahead];
+    });
+  };
+  assert.deepEqual(await states(), [["working", 1000, undefined], ["queued", undefined, 1], ["queued", undefined, 2]]);
+  reads.shift()(new Error("No network"));
+  while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(await states(), [["stopped", undefined, undefined], ["working", 1000, undefined],
+    ["queued", undefined, 1]]);
 });
 
 test("a fix that waits for its operator shows on the board what it does", () => {

@@ -12,7 +12,7 @@ import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
 import { drawTurn, sorted, turnOf } from "./turn.js";
-import { drawWaiting, finishNext } from "./waiting.js";
+import { drawWaiting, finishNext, isBusy } from "./waiting.js";
 import { drawWork } from "./work.js";
 
 await loadTrackers();
@@ -1471,15 +1471,23 @@ await loadTrackers();
     });
   }
 
-  /** What waits for the operator everywhere, read again while the factory looks for what changed. */
+  let shownWaiting;
+  /** What waits for the operator everywhere, read again while the factory looks for what changed or Claude works. */
   function showWaiting() {
     clearTimeout(reading);
     return read("#waiting", "waiting", (data) => {
       const ask = async (name, body) => {
         const done = await send(name, body);
+        shownWaiting = undefined;
         await showWaiting();
         if (!done?.ok) $("lost").textContent = "The factory could not do it. Try again.";
       };
+      const again = () => {
+        if (data.updating || isBusy(data)) reading = setTimeout(showWaiting, 5000);
+      };
+      const what = JSON.stringify(data);
+      if (what === shownWaiting) return again();
+      shownWaiting = what;
       drawWaiting($("waiting"), data, { el, begin, update: () => ask("update", {}),
         put: async (id, back) => {
           const buttons = () => [...$("waiting").querySelectorAll(".card button")];
@@ -1488,7 +1496,7 @@ await loadTrackers();
           // With the keyboard, the operator goes on from there.
           buttons()[at]?.focus({ preventScroll: true });
         } });
-      if (data.updating) reading = setTimeout(showWaiting, 5000);
+      return again();
     });
   }
 
@@ -1517,7 +1525,9 @@ await loadTrackers();
     };
     return read("", "waiting", (data) => {
       paint(data);
-      if (data.updating) reading = setTimeout(() => location.hash === "" && showBoard(), 10_000);
+      if (data.updating || isBusy(data)) {
+        reading = setTimeout(() => location.hash === "" && showBoard(), 10_000);
+      }
     }, () => paint());
   }
 
