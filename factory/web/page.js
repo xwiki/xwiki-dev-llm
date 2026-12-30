@@ -714,7 +714,7 @@ await loadTrackers();
   const names = (text, name) => new RegExp(`(?<![\\w.-])${name.replace(/[.-]/g, "\\$&")}(?![\\w-])`).test(text);
   /**
    * What was said since `from`, each message of the operator with its answer under it. Only the last one is open, while
-   * something is asked or on its way: otherwise the operator read it already.
+   * something is asked or on its way, or once the run ended. While the factory only waits for others, it is closed.
    */
   function turns(step, said, from) {
     /** Each file is shown under the first part of the answer that names it, and those that none names at its end. */
@@ -727,7 +727,7 @@ await loadTrackers();
       });
       return el("div", [...blocks, ...made(step, at, { ...one, files })], "said claude");
     };
-    const isRead = Boolean(state.question && !state.question.waits) || state.ended || answering(step);
+    const toRead = Boolean(state.question && !state.question.waits) || state.ended || answering(step);
     const starts = said.flatMap(({ by }, at) => by === "claude" || at < from ? [] : [at]);
     const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
     const all = [...upTo(from, starts[0]), ...starts.map((at, i) => {
@@ -737,7 +737,7 @@ await loadTrackers();
       const summary = el("summary", [el("strong", who), el("p", said[at].text.trim(), "mine"),
         answers.length > 0 && el("span", `Claude: ${firstLine(said[at + 1].text)}`, "start")]);
       const node = el("details", [summary, ...answers], "turn");
-      node.open = opened[id] ?? (isRead && i === starts.length - 1);
+      node.open = opened[id] ?? (toRead && i === starts.length - 1);
       summary.addEventListener("click", () => {
         opened[id] = !node.open;
       });
