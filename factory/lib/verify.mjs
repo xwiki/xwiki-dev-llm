@@ -557,6 +557,8 @@ export async function scriptsWithout(name, modules, scripts, runner = run) {
 function shortName(test, select) {
   const [type, method] = test.replace(/\(.*$/, "").split("#");
   const simple = type.slice(type.lastIndexOf(".") + 1);
+  // A failure of the whole class has no method.
+  if (!method) return simple;
   return simple === select ? method : `${simple}#${method}`;
 }
 
