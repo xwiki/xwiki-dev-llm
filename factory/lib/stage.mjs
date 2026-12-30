@@ -90,7 +90,7 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
 /**
  * Runs the session of a stage in the sandbox `name`. It goes on in the same session after each answer about a
  * site, and when `check(answer, round)` resolves to a `problem`, up to the stage's number of attempts. A `stop` from
- * it ends the stage at once.
+ * it ends the stage at once, and an `ask` is a question to it that is no attempt.
  * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
  * done. `field` is the one of the answer to read, when the session can be asked for several things. A `quiet` one
  * talks with the operator: when its caps stop it, it is asked for what it has.
@@ -212,6 +212,11 @@ export async function stageSession(
       if (checked?.problem) failed(checked.problem);
       await record.save();
       if (checked?.stop) return { stopped: checked.stop, vulnerability: checked.vulnerability };
+      if (checked?.ask) {
+        // Nothing failed: it does not count as an attempt.
+        prompt = checked.ask;
+        continue;
+      }
       if (!checked?.problem) {
         await keep?.({ id: session.id, costUsd: spentUsd, tokens: session.tokens, at: readAt });
         return { answer, checked, ...isLast ? { cut: true } : {} };
