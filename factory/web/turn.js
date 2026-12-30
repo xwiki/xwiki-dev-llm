@@ -55,15 +55,15 @@ export function drawTurn(root,
   // With nothing proposed, all the answers are there to compare.
   const extra = !beside && others.length > 0 && (asks && !main ? listed : el("details", [el("summary",
     asks ? `Other answers (${others.length})` : `What you can do all the same (${others.length})`), listed], "others"));
-  // What they do is said under them, when it says more than their names.
-  const does = beside && others.filter(([choice]) => what[choice]).length > 0 && el("dl", others
-    .filter(([choice]) => what[choice]).flatMap(([choice, text]) => [el("dt", text[0].toUpperCase() + text.slice(1)),
-      el("dd", what[choice])]),
-  "what small");
-  const actions = [...main ? row([main]) : [], ...beside ? row(others) : []];
+  const shown = [...main ? [main] : [], ...beside ? others : []].map(([choice]) => [choice, press(choice)]);
+  // What the buttons do is said under them, when it says more than their names and than what is above.
+  const told = shown.filter(([choice]) => what[choice] && what[choice] !== why);
+  const does = told.length > 0 && el("dl", told.flatMap(([choice, button]) =>
+    [el("dt", button.textContent), el("dd", what[choice])]), "what small");
   const leave = [...out.map((one) => [...row([one]), what[one[0]]]), ...ways]
     .map(([button, effect]) => el("p", [button, effect && el("small", effect)]));
   root.replaceChildren(el("div", [el("p", turn.who, `who ${turn.tone}`), el("h2", title), why && el("p", why, "lead"),
-    ...content, actions.length > 0 && el("div", actions, "actions"), does, message, extra], "proposal"),
+    ...content, shown.length > 0 && el("div", shown.map(([, button]) => button), "actions"), does, message, extra],
+  "proposal"),
   el("div", leave.length > 0 ? [el("b", "You can always"), ...leave] : [], "out"));
 }
