@@ -11,7 +11,7 @@ import { hash, sendBack } from "../review.mjs";
 import { READ_TOOLS } from "../session.mjs";
 import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, allPicturesOf, keepPictures, mayShow, mayTry, problemWithViews,
-  showPrompt, shown,
+  showPrompt, shown, videosOf,
 } from "../show.mjs";
 import { stageSession } from "../stage.mjs";
 import { oneLine } from "../text.mjs";
@@ -74,13 +74,14 @@ async function show({ term, record, config, of, visible }, outside) {
       const version = await startBoth(name, { record, config, folder, patch }, outside);
       // Those of the builds.
       await outside.takeRefusals(name);
+      if (visible) await outside.giveRecorder(name);
       const looked = !visible ? { answer: NOTHING_TO_SHOW } : await stageSession({
         term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
         prompt: await showPrompt({ issue, fix: fixed, version, ...data.pictured }),
         check: async (answer) => {
           if (answer.outcome === "blocked") return undefined;
-          const pictures = answer.outcome === "done" ? await outside.takePictures(name, allPicturesOf(answer.views))
-            : {};
+          const pictures = answer.outcome === "done"
+            ? await outside.takePictures(name, [...allPicturesOf(answer.views), ...videosOf(answer.views)]) : {};
           const problem = problemWithViews(answer, pictures);
           if (problem) return { problem };
           await keepPictures(record.path("shots"), pictures);

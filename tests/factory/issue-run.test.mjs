@@ -404,6 +404,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (problem) throw new Error(problem);
       return "14.10.20";
     },
+    giveRecorder: async (name) => assert.match(name, /-show$/),
     takePictures: async (name, files) => Object.fromEntries(files.map((file) =>
       [file, Buffer.from(file.startsWith("before") ? "without" : "with")])),
     sendPictures: async (name, folder, files) => seen.pictures.push([name, folder, files.length]),

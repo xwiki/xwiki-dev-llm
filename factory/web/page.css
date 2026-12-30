@@ -280,7 +280,7 @@ progress { width: 100%; max-width: 480px; accent-color: var(--main); }
   margin: 10px 0 20px; }
 figure { margin: 0; }
 figcaption { font-weight: 600; margin: 0 0 6px; }
-.shots img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.shots :is(img, video) { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
 .cases table { width: 100%; }
 .cases :is(th, td) { vertical-align: top; }
 .cases tr:not(:first-child) th { width: 26%; font-weight: 600; }

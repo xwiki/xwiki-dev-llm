@@ -11,6 +11,7 @@ import { TRY_ANSWER, problemWithTry } from "../../factory/lib/try.mjs";
 
 const HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const png = (text) => Buffer.concat([HEADER, Buffer.from(text.padEnd(9))]);
+const WEBM = Buffer.from("1a45dfa39f", "hex");
 const VIEW = { title: "Home", look: "The button", before: "before.png", after: "after.png", foundBefore: "A button",
   foundAfter: "None" };
 const DONE = { outcome: "done", problem: "", views: [VIEW] };
@@ -39,6 +40,11 @@ test("views that do not show the fix are refused", () => {
   assert.equal(check({ views: [{ ...VIEW, steps }] },
     { ...PICTURES, "one.png": png("same"), "two.png": png("same") }), undefined);
   assert.match(check({ views: [{ ...VIEW, steps: [{ ...steps[0], after: "after.png" }] }] }), /its own file name/);
+  const video = [{ before: "before.webm", after: "after.webm" }];
+  assert.match(check({ views: [{ ...VIEW, video }] }), /no WebM video .*before\.webm/);
+  assert.match(check({ views: [{ ...VIEW, video: [{ ...video[0], after: "before.webm" }] }] }), /its own file name/);
+  assert.equal(check({ views: [{ ...VIEW, video }] }, { ...PICTURES, "before.webm": WEBM, "after.webm": WEBM }),
+    undefined);
   assert.match(check({ outcome: "nothing", views: [] }), /Say in `problem`/);
   assert.equal(check({ outcome: "nothing", problem: "Only in the logs.", views: [] }), undefined);
 });
@@ -76,7 +82,7 @@ test("what the tester answers can be shown", () => {
   assert.ok(!new RegExp(pattern).test(`tried-${"a".repeat(31)}.png`));
 });
 
-test("only PNG pictures of a reasonable size leave the sandbox", async () => {
+test("only PNG pictures and WebM videos of a reasonable size leave the sandbox", async () => {
   const files = { "before.png": png("one"), "after.png": Buffer.from("<svg onload=alert(1)></svg>, and more text") };
   const runner = async (program, args) => {
     const file = args.at(-2);
@@ -86,6 +92,9 @@ test("only PNG pictures of a reasonable size leave the sandbox", async () => {
   files["before.png"] = Buffer.concat([png("one"), Buffer.alloc(3 * 1024 * 1024)]);
   assert.deepEqual(await takePictures("box", ["before.png", "after.png"], runner), {});
   assert.deepEqual(await takePictures("box", ["none.png"], runner), {});
+  // What a file is must be what its name says: the page sends it as such.
+  Object.assign(files, { "a.webm": WEBM, "b.webm": png("one"), "c.png": WEBM });
+  assert.deepEqual(Object.keys(await takePictures("box", ["a.webm", "b.webm", "c.png"], runner)), ["a.webm"]);
 });
 
 test("the pictures go in the sandbox that corrects the fix", async () => {

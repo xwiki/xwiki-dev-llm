@@ -46,7 +46,7 @@ import {
 import { run, sbx } from "../sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "../session.mjs";
 import { freeGigabytes } from "../setup.mjs";
-import { keepBuilt, openSites, sendPictures, startSites, takePictures } from "../show.mjs";
+import { giveRecorder, keepBuilt, openSites, sendPictures, startSites, takePictures } from "../show.mjs";
 import { refreshSnapshots, unpublished } from "../snapshots.mjs";
 import { joinPull, readTaken } from "../taken.mjs";
 import { chooseJava, ensureTemplate, giveXWiki, hasTemplate, sayHowToBuild, templateName } from "../template.mjs";
@@ -214,7 +214,7 @@ export const world = {
   whoKnows, whyNotAsk, askReview,
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
-  startSites, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
+  startSites, giveRecorder, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
   trackerUser, keepTrackerUser,
   commitOf, readLanding, checkBranch, causeOf, sendRuns,
   isOpen, isMerged, proveCorrection, replay, writeRules, addFact, dailyClose,
