@@ -93,20 +93,20 @@ export const revertTexts = ({ key, title, branch, undone, commits, build }) => (
   body: `Reverts ${undone}: ${branch} is red since its merge${build ? ` (${build})` : ""}.\n\n${CREDIT}\n`,
 });
 
-const RAN = /^Functional test (\S+?)(:| passes)( .*)$/;
-const NOT_RUN = /(?:^[*-] | )?\b(?:The )?functional tests? (?:was|were|has|have) not (?:been )?run\b.*?\.(?=\s|$)/gim;
+const FUNCTIONAL = /^Functional test (\S+?)(:| passes| could not run)(.*)$/;
+const NOT_RUN = /(?:^[*-] | )?\b(?:The f|[Ff])unctional tests? (?:was|were) not run\b.*?\.(?=\s+[^a-z\s]|\s*$)/gm;
+const EXECUTED = /^(#+ Executed Tests) *\n+([^]*?)(?=\n\n#+ [A-Z]|$(?![^]))/m;
 
 /**
- * `body` with the functional tests that the factory ran, from its `checks`: the session wrote it before they ran. The
+ * `body` with what the factory's functional tests gave, from its `checks`: the session wrote it before they ran. The
  * same when it has them already.
  */
 export function withTestsRun(body, checks) {
-  const ran = checks.map((one) => RAN.exec(one)).filter((found) => found && !/could not run/.test(found[3]))
-    .map(([, select, verb, rest]) => `* \`${select}\`${verb}${rest}`);
-  const [heading] = /^#+ Executed Tests *$/m.exec(body) ?? [];
-  if (ran.length === 0 || !heading || body.includes(ran[0])) return body;
-  return body.replace(NOT_RUN, "").replace(/\n{3,}/g, "\n\n")
-    .replace(heading, () => `${heading}\n\nFunctional tests, on this branch:\n\n${ran.join("\n")}`);
+  const lines = checks.map((one) => FUNCTIONAL.exec(one)).filter(Boolean).map(([, select, verb, rest]) =>
+    `* \`${select}\`${verb}${verb === " could not run" ? " locally." : rest}`);
+  if (lines.length === 0 || body.includes(lines[0])) return body;
+  return body.replace(EXECUTED, (all, heading, told) => [heading, "Functional tests, on this branch:", lines.join("\n"),
+    told.replace(NOT_RUN, "").replace(/\n{3,}/g, "\n\n").trim()].filter(Boolean).join("\n\n"));
 }
 
 /** What is wrong with the commit message: git and the factory find what a commit is about from these words. */

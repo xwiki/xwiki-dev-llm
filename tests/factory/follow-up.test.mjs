@@ -98,19 +98,23 @@ test("git and the factory find from its texts what a commit is about", () => {
   assert.equal(headOf(revert, "BLOG-1"), "BLOG-1-revert-2");
 });
 
-test("the text of the pull request has the functional tests that the factory ran after it was written", () => {
-  const text = (...lines) => ["# Changes", "It works.", "# Executed Tests", ...lines, "# Expected merging strategy"]
-    .join("\n\n");
+test("the text of the pull request has what the functional tests gave after it was written", () => {
+  const text = (...lines) => ["# Changes", "The functional test was not run on Windows. Now it is.", "# Executed Tests",
+    ...lines, "# Expected merging strategy", "None"].join("\n\n");
   const checks = ["Build, quality checks and 3 unit tests pass.", "Functional test AllIT$NestedAIT passes (2 tests).",
     "Functional test AllIT$NestedBIT: 4 tests pass. These fail without the change too: c.",
     "Functional test AllIT$NestedCIT could not run here: no disk."];
   const ran = "Functional tests, on this branch:\n\n* `AllIT$NestedAIT` passes (2 tests).\n"
-    + "* `AllIT$NestedBIT`: 4 tests pass. These fail without the change too: c.";
-  const corrected = withTestsRun(text("The build passes. The functional tests were not run locally."), checks);
-  assert.equal(corrected, text(ran, "The build passes."));
-  const apart = text("The build passes.", "The functional tests were not run locally.");
-  assert.equal(withTestsRun(apart, checks), corrected);
+    + "* `AllIT$NestedBIT`: 4 tests pass. These fail without the change too: c.\n"
+    + "* `AllIT$NestedCIT` could not run locally.";
+  const build = "The build passes:\n\n```\n# Quality\nmvn install\n```";
+  const corrected = withTestsRun(text(`${build}\n\nIt is fast. The functional tests were not run locally.`), checks);
+  assert.equal(corrected, text(ran, build, "It is fast."));
   assert.equal(withTestsRun(corrected, checks), corrected);
-  const none = text("The functional tests were not run locally.");
-  assert.equal(withTestsRun(none, [checks[0], checks[3]]), none);
+  const apart = text(build, "The functional tests were not run (no browser, e.g. in CI).", "It is fast.");
+  assert.equal(withTestsRun(apart, checks), corrected);
+  assert.equal(withTestsRun(text("Functional tests were not run."), checks), text(ran));
+  assert.equal(withTestsRun(apart, [checks[0]]), apart);
+  assert.equal(withTestsRun("# Executed Tests\n\nNone", [checks[1]]),
+    "# Executed Tests\n\nFunctional tests, on this branch:\n\n* `AllIT$NestedAIT` passes (2 tests).\n\nNone");
 });
