@@ -149,7 +149,8 @@ export async function stageSession(
     const start = outside.now();
     const session = await outside.runSession(name,
       { prompt, schema: withWorkedAround(schema), model: limits.model, budgetUsd, minutes, tools, resume, quiet });
-    count(outside.now() - start);
+    const readAt = outside.now();
+    count(readAt - start);
     // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
     const totalUsd = Math.max(session.costUsd ?? budgetUsd, spentUsd);
     data.costUsd += totalUsd - spentUsd;
@@ -212,7 +213,7 @@ export async function stageSession(
       await record.save();
       if (checked?.stop) return { stopped: checked.stop, vulnerability: checked.vulnerability };
       if (!checked?.problem) {
-        await keep?.({ id: session.id, costUsd: spentUsd, tokens: session.tokens });
+        await keep?.({ id: session.id, costUsd: spentUsd, tokens: session.tokens, at: readAt });
         return { answer, checked, ...isLast ? { cut: true } : {} };
       }
       if (attempt >= (limits.attempts ?? 1)) {

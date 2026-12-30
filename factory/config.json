@@ -36,7 +36,7 @@
   "run": {
     "budgetUsd": 25
   },
-  "longSession": { "tokens": 120000, "minutes": 60 },
+  "longSession": { "tokens": 120000, "minutes": 50 },
   "maxUnderWay": 5,
   "intake": {
     "everyMinutes": 60,

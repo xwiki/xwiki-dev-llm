@@ -382,6 +382,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.verified.push(options);
       const next = verified.shift() ?? GREEN;
       if (next instanceof Error) throw next;
+      clock += next.ms ?? 0;
       return next;
     },
     checkUses: async (name, { tests, modules }) => {
@@ -3191,6 +3192,27 @@ test("a long session that waited is not gone on with: a new one reads what was k
   for (const limits of [{ tokens: 300_000, minutes: -1 }, { tokens: 100_000, minutes: 600 }, undefined]) {
     assert.ok((await talk(limits)).slice(0, 2).every(Boolean));
   }
+});
+
+test("the checks of a fix count in how long its session waited, and one that does not say when is old", async () => {
+  const limits = { tokens: 100_000, minutes: 60 };
+  const talk = async (ms, before) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen, go } = accepted({ reviews: before ? ["q", "d", "Why?", "a"] : ["d", "Why?", "a"], tokens: 200_000,
+      verified: [{ ...GREEN, ms }], talks: [{ reply: "Because", toApply: [] }],
+      config: { longSession: limits } });
+    if (before) {
+      assert.equal(await go(), 3);
+      const run = saved();
+      delete run.fixSession.at;
+      writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
+    }
+    assert.equal(await go(), 0);
+    return seen.talks[0].resume;
+  };
+  assert.ok(await talk(0));
+  assert.equal(await talk(2 * 3_600_000), undefined);
+  assert.equal(await talk(0, true), undefined);
 });
 
 test("a discussion that fails keeps the fix and the message, and then starts afresh", async () => {

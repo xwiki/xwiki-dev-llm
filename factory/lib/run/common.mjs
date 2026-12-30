@@ -77,7 +77,8 @@ export const SESSION = "fix-session.tar";
  */
 export function fixSession({ data: { fixSession: kept, plan }, path }, { longSession: limits }, now) {
   if (!kept || !existsSync(path(SESSION)) || kept.plan !== plan?.approved?.at) return undefined;
-  const isDear = limits && kept.tokens > limits.tokens && now - kept.at > limits.minutes * 60_000;
+  // One kept by an older version does not say when it was last read.
+  const isDear = limits && kept.tokens > limits.tokens && !(now - kept.at <= limits.minutes * 60_000);
   return isDear ? undefined : kept;
 }
 
@@ -85,11 +86,11 @@ export function fixSession({ data: { fixSession: kept, plan }, path }, { longSes
  * Keeps the session of the sandbox `name` for what comes next. Without it, that only costs more. `wrote` is false for
  * one that only discussed the fix: it was never told the rules of the Fix stage.
  */
-export const keepSession = ({ record, name, wrote }, outside) => async ({ id, costUsd, tokens }) => {
+export const keepSession = ({ record, name, wrote }, outside) => async ({ id, costUsd, tokens, at }) => {
   const { data } = record;
   try {
     await writeFile(record.path(SESSION), await outside.saveSession(name, id));
-    data.fixSession = { id, costUsd, tokens, at: outside.now(), wrote, plan: data.plan?.approved?.at };
+    data.fixSession = { id, costUsd, tokens, at, wrote, plan: data.plan?.approved?.at };
   } catch {
     delete data.fixSession;
   }
