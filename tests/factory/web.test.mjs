@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { openPages } from "../../factory/lib/page.mjs";
+import { report } from "../../factory/lib/report.mjs";
 import { openRecord } from "../../factory/lib/record.mjs";
 import { CHROME, openChrome } from "./chrome.mjs";
 
@@ -830,6 +831,35 @@ describe("the pages in a browser", { skip }, () => {
     await write("#turn textarea", "It is used twice");
     await click("#turn button", "Send");
     assert.equal(await other, "It is used twice");
+  });
+
+  test("an idea leaves the board with its reason, and can come back from the past issues", async (t) => {
+    const sent = [];
+    const one = { ...spec, about: undefined, thinking: false, waits: true, rounds: [{ files: [], left: [], answer: {
+      title: "A key", understood: "", decided: [], later: [], outOfScope: [], questions: [], spec: "Drop it",
+      issues: [] } }] };
+    const idea = { started: STARTED, title: "A digest", reason: "Nobody needs it.", created: ["BLOG-2"], costUsd: 1,
+      at: STARTED };
+    const finished = { ...idea, title: "Another", reason: "", done: true };
+    const { there, click, write, texts, until } = await open(t, { at: `spec/${encodeURIComponent(STARTED)}`,
+      report: async () => ({ ...await report({ root: "/nowhere" }), ideas: [idea, finished] }),
+      learned: async () => ({ waiting: [], done: [] }),
+      specs: { read: async () => ({ tokens: {}, specs: [one] }), close: async (body) => sent.push(body) && "",
+        reopen: async (body) => sent.push(body) && "" } });
+    await there("#spec .ways details");
+    await click("#spec .ways summary", "Take it off the board");
+    await write("#spec .ways input", "Nobody needs it");
+    await click("#spec .ways button", "Take it off");
+    await until(() => location.hash === "");
+    await until(() => {
+      location.hash = "past";
+      return document.querySelector("#ideas li");
+    });
+    assert.match((await texts("#ideas li"))[0], /^A digest: Nobody needs it\. It became BLOG-2\./);
+    assert.equal((await texts("#ideas button")).length, 1, "nothing is left to do with a finished one");
+    await click("#ideas button", "Put it back on the board");
+    await until(() => location.hash.startsWith("#spec/"));
+    assert.deepEqual(sent, [{ started: STARTED, reason: "Nobody needs it" }, { started: STARTED }]);
   });
 
   test("while Claude works, the page has a way to stop it", async (t) => {

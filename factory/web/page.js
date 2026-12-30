@@ -1,6 +1,6 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
 import {
-  byEffort, drawBoard, drawHistory, drawPast, effort, mentions, mine, toIssue,
+  byEffort, drawBoard, drawHistory, drawIdeas, drawPast, effort, mentions, mine, toIssue,
 } from "./board.js";
 import { drawCare } from "./care.js";
 import { cardsOf } from "./before.js";
@@ -1446,6 +1446,10 @@ await loadTrackers();
     read("#past", "report", (data) => {
       $("reading").textContent = "";
       drawPast({ totals: $("totals"), table: $("table"), filter: $("filter"), search: $("search") }, data, el);
+      drawIdeas($("ideas"), data.ideas ?? [], { el, back: async (started) => {
+        const done = await send("spec-reopen", { started });
+        if (done?.ok) location.hash = `spec/${encodeURIComponent(started)}`;
+      } });
     }, () => {
       $("reading").textContent = "The past issues could not be read. Reload the page to try again.";
     });

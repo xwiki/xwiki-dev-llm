@@ -293,8 +293,11 @@ export function drawSpec(root, { problem, tokens, canPost, spec }, { el, render,
     drawSpec(root, { problem, tokens, canPost, spec }, { el, render, figures, ask });
   } }), "steps");
   nav.setAttribute("aria-label", "Steps of the idea");
-  const ways = el("div", [!spec.thinking && button("Take it off the board", () =>
-    ask("spec-close", { started: spec.started }))].filter(Boolean), "ways");
+  const [reasonLabel, reason] = field("input", `${spec.started} reason`, "Why, if it helps later");
+  const ways = el("div", [!spec.thinking && fold(`${spec.started} close`, "Take it off the board", [
+    reasonLabel, reason, button("Take it off", () =>
+      ask("spec-close", { started: spec.started, reason: reason.value })),
+    el("small", "It stays in Past issues, and can come back.")])].filter(Boolean), "ways");
   const { top = [el("p", "Nothing yet.")], parts = [] } = steps.find((one) => one.id === step);
   const tabs = parts.length > 0 && tabsOf(parts.map((one) => ({ ...one, content: one.content.filter(Boolean) })), { el,
     opened: (name) => {

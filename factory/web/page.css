@@ -134,6 +134,10 @@ ul.ended button { min-height: 32px; padding: 2px 12px; font-size: 14px; flex: no
 #find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 24px 0 0; }
 #find label { margin: 0; }
 #table table { width: 100%; }
+#ideas h2 { margin-top: 36px; }
+#ideas button { margin-left: 16px; }
+#spec .ways details { border: 0; padding: 0; }
+#spec .ways details button { display: block; margin: 8px 0; }
 #table td:first-child { min-width: 22em; }
 #learned { margin: 28px 0; }
 .opens { cursor: pointer; }

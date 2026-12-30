@@ -20,7 +20,8 @@ import { createRestart } from "./restart.mjs";
 import { notify } from "./text.mjs";
 import { askForProposal, dropProposal, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
 import {
-  answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, readSpecs, specFile, thinkSpec,
+  answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, pastSpecs, readSpecs, reopenSpec, specFile,
+  thinkSpec,
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
@@ -451,6 +452,7 @@ export async function openBoard(options = {}, outside = world) {
       return key;
     }),
     close: asked((body) => closeSpec(root, body)),
+    reopen: asked((body) => reopenSpec(root, body)),
     draft: asked(async (body) => {
       await askForProposal(root, body);
       think(body.started);
@@ -596,7 +598,8 @@ export async function openBoard(options = {}, outside = world) {
       }
       return { ...found, auto: Boolean(limits.correct?.auto), learning, correcting, refused };
     } },
-    report: () => report({ root, now: outside.now, fateOf: outside.readFate }),
+    report: async () => ({ ...await report({ root, now: outside.now, fateOf: outside.readFate }),
+      ideas: await pastSpecs(root) }),
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });
