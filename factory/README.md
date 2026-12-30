@@ -86,6 +86,8 @@ Your time is what limits how many issues get fixed, so a usual fix asks for it o
 
 **Leave the merge to me** sends what the page shows, and you merge when you want. Besides asking someone else to review it, it is the only choice, with the reasons, for a fix that is not usual: high risk, more than `codeLines` lines of code outside the tests, without the comments, a changed existing test or build file (new tests in an existing file with the functions and types they use, whole statements added to an older test whose code all stays and still runs, new methods in a page object, a higher coverage ratio, and an XWiki module used only by the tests do not count), an important finding that is still open, a visible change without a screenshot, a fix that could not be tried in a running XWiki, something that still looks wrong in XWiki, or replies to people. Remove `oneDecision` from `config.json` to be asked before each step instead.
 
+**What asks for your full review can follow your results.** *Past issues* counts, for three of these reasons, the merged fixes that you reviewed because of it, and which of them you had changed or went wrong after the merge: a fix of up to twice `codeLines`, an older test that changes and keeps all its checks, and something that changes and that nobody asked for. Once ten in a row changed nothing, *Stop asking for it* makes such a fix a usual one. The factory never decides that by itself, and asks again after the first fix that shows it was needed. The other reasons always ask, as they say that something is wrong, was not checked or makes a check weaker.
+
 The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) wants a human to review and merge what an automated agent proposes. This button is your decision to merge one commit that you have reviewed, carried out later under your account, so read what the page shows before you click. The policy does not say whether such a delayed merge is enough: if you doubt it, use *Open the pull request, and leave the merge to me*.
 
 The page and the board also count your time and your answers on each issue. The time is what you spend on a page that asks you something, and in the diff viewer, but not on GitHub or in your editor. It shows whether the factory really saves you work.
@@ -354,6 +356,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/sum.mjs`, `stages/sum.md` | What you read first about a fix, corrected once everything was checked |
 | `lib/images.mjs` | The Docker images of the functional tests |
 | `lib/one-decision.mjs` | When a fix is usual enough for a single decision |
+| `lib/usual.mjs` | Which of its reasons the operator left out, from what the past reviews changed |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
 | `lib/plan.mjs`, `stages/plan.md` | What is high risk, and the plan of such a change |

@@ -27,6 +27,7 @@ import { world } from "./run/world.mjs";
 import { agreeOnPlan, fix, prove } from "./run/write.mjs";
 import { agreedBefore } from "./spec.mjs";
 import { toldOf } from "./sum.mjs";
+import { leftOut, sort } from "./usual.mjs";
 import { asIssue, hasNoIssue } from "./no-issue.mjs";
 import { isAsItWas, takeOver } from "./taken.mjs";
 import { oneLine } from "./text.mjs";
@@ -85,10 +86,14 @@ async function repair({ term, record, config }, outside) {
       if (config.oneDecision) {
         const silent = await isSilent(record.path("checkout"), fix, outside.comparePatches);
         const look = () => whyLook(config, data, changes, silent);
-        if (await sendsAlone({ term, record, config }, look(), outside)) continue;
+        const out = await leftOut(outside.root);
+        if (await sendsAlone({ term, record, config }, sort(look(), config, out).look, outside)) continue;
         const { asks } = data.respond ?? {};
         const more = asks?.fix === hash(fix) ? asks.why : [];
-        data.look = [...new Set([...look(), ...more])];
+        const reasons = [...new Set([...look(), ...more])];
+        // Those of the earlier rounds count too: the operator may have had the fix changed because of one.
+        data.reasons = [...new Set([...data.reasons ?? data.look ?? [], ...reasons])];
+        Object.assign(data, sort(reasons, config, out));
       }
       await record.save();
       const texts = Boolean(config.oneDecision);

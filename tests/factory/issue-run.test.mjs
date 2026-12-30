@@ -659,6 +659,21 @@ test("what is not usual is asked at the start, or needs a full review", async ()
   }
 });
 
+test("a reason that the operator left out makes the fix a usual one, and is still told", async () => {
+  const added = Array.from({ length: 60 }, (_, i) => `    call(${i});`);
+  const SIZE = "It changes 60 lines of code outside the tests.";
+  const long = async (options) => {
+    const { seen, outside, go } = once({ reviews: ["q"] });
+    outside.readChanges = async () => [...NEW_TEST, change("a/src/main/java/A.java", "M", { added })];
+    assert.equal(await go(options), 3);
+    const { look, spared, reasons } = saved();
+    return { look, spared, reasons, canMerge: seen.choices.includes("m") };
+  };
+  assert.deepEqual(await long(), { look: [SIZE], spared: [], reasons: [SIZE], canMerge: false });
+  writeFileSync(join(root, "usual.json"), JSON.stringify({ size: "2026-12-30T10:00:00.000Z" }));
+  assert.deepEqual(await long({ restart: true }), { look: [], spared: [SIZE], reasons: [SIZE], canMerge: true });
+});
+
 test("the operator can keep the merge for them, and is not asked again what they read", async () => {
   const { seen, go } = once({ triage: TO_CORRECT, reviews: ["a"],
     pulls: [{ checks: [BUILT] }, { state: "merged" }] });

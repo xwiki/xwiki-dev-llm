@@ -254,6 +254,39 @@ export function drawIdeas(root, ideas, { el, back }) {
     el("ul", ideas.map(line))]);
 }
 
+/**
+ * What the full reviews changed, by the reason that asked for them. `leave(id, out)` stops asking for one, or asks
+ * again.
+ */
+export function drawReviews(root, reviews, { el, leave }) {
+  const row = ({ id, says, reviews: count, changed, inRow, enough, since }) => {
+    const name = el("th", says);
+    name.scope = "row";
+    const button = el("button", since ? "Ask me again" : "Stop asking for it");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      leave(id, !since);
+    });
+    const now = since ? [`Not asked since ${new Date(since).toLocaleDateString()} `, button]
+      : inRow >= enough ? [button] : [`${inRow} of ${enough} in a row changed nothing`];
+    return el("tr", [name, el("td", `${count}`), el("td", changed.length > 0 ? changed.join(", ") : "None"),
+      el("td", now)]);
+  };
+  const head = ["Why you were asked for a full review", "Merged fixes", "Changed by you, or went wrong", "Now"]
+    .map((text) => Object.assign(el("th", text), { scope: "col" }));
+  if (!reviews) return root.replaceChildren();
+  const { enough } = reviews[0];
+  const fold = el("details", [el("summary", "Which reasons still deserve your full review"),
+    el("p", `Once ${enough} fixes in a row were merged without any change from you, you can stop being asked for that `
+      + "reason alone: such a fix is then a usual one, which the factory can merge after your one decision. It asks "
+      + "again by itself after the first one that goes wrong. Everything else, such as a high risk, always asks."),
+    el("div", [el("table", [el("tr", head), ...reviews.map(row)])], "picture")]);
+  fold.open = reviews.some(({ since, inRow }) => !since && inRow >= enough)
+    || root.querySelector("details")?.open || false;
+  return root.replaceChildren(fold);
+}
+
 /** Draws the page of the past issues, in `totals` and `table`, by what `filter` and `search` hold. */
 export function drawPast({ totals, table, filter, search }, data, el) {
   drawTotals(totals, data.totals, el);

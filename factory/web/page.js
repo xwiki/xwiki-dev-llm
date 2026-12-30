@@ -1,6 +1,6 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
 import {
-  byEffort, drawBoard, drawHistory, drawIdeas, drawPast, effort, mentions, mine, toIssue,
+  byEffort, drawBoard, drawHistory, drawIdeas, drawPast, drawReviews, effort, mentions, mine, toIssue,
 } from "./board.js";
 import { drawCare } from "./care.js";
 import { cardsOf } from "./before.js";
@@ -1038,6 +1038,7 @@ await loadTrackers();
         !asSeen && expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],
+        state.spared?.length > 0 && folded("No full review for this, as you chose in Past issues", list(state.spared)),
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)], ...cases(),
         answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
         answer.notChecked.length > 0 && el("div", [
@@ -1458,6 +1459,7 @@ await loadTrackers();
     read("#past", "report", (data) => {
       $("reading").textContent = "";
       drawPast({ totals: $("totals"), table: $("table"), filter: $("filter"), search: $("search") }, data, el);
+      drawReviews($("reviews"), data.reviews, { el, leave: (id, out) => send("usual", { id, out }).then(showPast) });
       drawIdeas($("ideas"), data.ideas ?? [], { el, back: async (started) => {
         const done = await send("spec-reopen", { started });
         if (done?.ok) location.hash = `spec/${encodeURIComponent(started)}`;

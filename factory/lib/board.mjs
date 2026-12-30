@@ -24,6 +24,7 @@ import {
   startFromSpec, thinkSpec,
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
+import { leaveOut, leftOut, reviewsBy, takeBack } from "./usual.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 import { cardsOf } from "../web/before.js";
 import {
@@ -96,8 +97,20 @@ export async function openBoard(options = {}, outside = world) {
     if (end) await (options.tell ?? notify)(end);
   };
 
+  const reportNow = () => report({ root, now: outside.now, fateOf: outside.readFate });
+  /** What the full reviews changed, by reason, once those that are needed after all are asked for again. */
+  const learnUsual = async (issues) => {
+    if (!config.oneDecision) return undefined;
+    const back = await takeBack(root, await reviewsBy(root, issues, config));
+    for (const { says, changed } of back) {
+      await (options.tell ?? notify)(`"${says}" asks for your full review again, because of ${changed[0]}`);
+    }
+    return reviewsBy(root, issues, config);
+  };
+
   /** What the factory does to get better once a run ended: the reviews that are due, then a correction to propose. */
   const improve = async () => {
+    if (Object.keys(await leftOut(root)).length > 0) await learnUsual((await reportNow()).issues);
     if (!limits) return;
     if (await isDue(root, limits)) await learn();
     if (await isCodeDue(root, limits)) await learn({ own: true });
@@ -616,8 +629,14 @@ export async function openBoard(options = {}, outside = world) {
       }
       return { ...found, auto: Boolean(limits.correct?.auto), learning, correcting, refused };
     } },
-    report: async () => ({ ...await report({ root, now: outside.now, fateOf: outside.readFate }),
-      ideas: await pastSpecs(root) }),
+    report: async () => {
+      const { issues, ...found } = await reportNow();
+      return { ...found, issues, reviews: await learnUsual(issues), ideas: await pastSpecs(root) };
+    },
+    ...config.oneDecision && { usual: async (id, out) => {
+      const { issues } = await reportNow();
+      return leaveOut(root, id, await reviewsBy(root, issues, config), out ? outside.now() : undefined);
+    } },
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });
