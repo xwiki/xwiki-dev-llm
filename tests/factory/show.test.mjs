@@ -43,8 +43,10 @@ test("views that do not show the fix are refused", () => {
   const video = [{ before: "before.webm", after: "after.webm" }];
   assert.match(check({ views: [{ ...VIEW, video }] }), /no WebM video .*before\.webm/);
   assert.match(check({ views: [{ ...VIEW, video: [{ ...video[0], after: "before.webm" }] }] }), /its own file name/);
-  assert.equal(check({ views: [{ ...VIEW, video }] }, { ...PICTURES, "before.webm": WEBM, "after.webm": WEBM }),
-    undefined);
+  const recorded = (after) => check({ views: [{ ...VIEW, video }] },
+    { ...PICTURES, "before.webm": WEBM, "after.webm": after });
+  assert.match(recorded(WEBM), /The two videos of .* are the same/);
+  assert.equal(recorded(Buffer.concat([WEBM, Buffer.from("other")])), undefined);
   assert.match(check({ outcome: "nothing", views: [] }), /Say in `problem`/);
   assert.equal(check({ outcome: "nothing", problem: "Only in the logs.", views: [] }), undefined);
 });

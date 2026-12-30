@@ -189,8 +189,11 @@ export function problemWithViews({ outcome, problem, views }, pictures) {
   if (new Set(videos).size !== videos.length) return "Each video needs its own file name.";
   const lost = videos.find((file) => !pictures[file]);
   if (lost) return `There is no WebM video of less than 3 MB in \`~/shots/${lost}\`.`;
-  for (const { title, before, after, foundBefore, foundAfter } of views) {
+  for (const { title, before, after, foundBefore, foundAfter, video: [moves] = [] } of views) {
     if (pictures[before].equals(pictures[after])) return `The two pictures of "${oneLine(title)}" are the same.`;
+    if (moves && pictures[moves.before].equals(pictures[moves.after])) {
+      return `The two videos of "${oneLine(title)}" are the same.`;
+    }
     if (foundBefore.trim() === foundAfter.trim()) {
       return `You read the same thing in both XWikis for "${oneLine(title)}", so they do not show the fix.`;
     }
