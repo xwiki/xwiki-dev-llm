@@ -446,7 +446,7 @@ describe("the pages in a browser", { skip }, () => {
     const said = [{ by: "operator", text: "Post it", round: 1 }, { by: "claude", text: "Ready.", round: 1 }];
     const talk = { said, toApply: [], proposed: ["Keep one line"], also: [{ key: "BLOG-2", title: "The entries" }],
       posts: [{ on: "forum:12", title: "Spacing", url: "https://forum.xwiki.org/t/12", text: "**8px** <b>it</b>" }] };
-    const { term, there, texts, click } = await open(t, { data: { review: { round: 1 }, talk } });
+    const { term, there, texts, click, run } = await open(t, { data: { review: { round: 1 }, talk } });
     const review = term.ask("BLOG-1: review the fix", { w: "do all of this", ...CHOICES, k: "keep it", d: "discuss" },
       { ...REVIEW, main: "w", write: { choice: "d", take() {} } });
     await there(".message");
@@ -456,6 +456,12 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal((await texts(".message p"))[0], "8px <b>it</b>");
     assert.deepEqual(await texts("#answers button"),
       ["Do all of this", "Approve", "Send back", "Keep it", "Discuss"]);
+    await click(".tabs button", "What changes");
+    await click("#turn button", "Read what is ready");
+    assert.equal(await run(() => {
+      const { top, height } = document.getElementById("ready").getBoundingClientRect();
+      return height > 0 && top >= 0 && top < innerHeight;
+    }), true);
     await click("#answers button", "Do all of this");
     assert.equal(await review, "w");
   });

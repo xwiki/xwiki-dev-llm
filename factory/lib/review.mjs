@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffTrees, withIndex } from "./patches.mjs";
 import { isReleased } from "./paths.mjs";
+import { placeName } from "./prepared.mjs";
 import { countTime, factoryRoot } from "./record.mjs";
 import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
@@ -340,6 +341,11 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
     const goesOut = data.publish?.url || data.taken ? "send what changed to the pull request" : "open the pull request";
     const merged = `merge it once ${approved}its checks pass`;
     const answersTo = (what) => canMerge ? `${what}, then ${merged}` : what;
+    const ready = [posts.length > 0 && `post ${posts.length > 1 ? `these ${posts.length} messages`
+      : placeName(posts[0].on)}`,
+      also.length > 0 && `solve ${others} with this fix too`, code && "change the fix"].filter(Boolean)
+      .join(", then ");
+    const doAll = ready && `${capital(ready)}?`;
     const agreed = asItWas ? canMerge ? merged : "keep the pull request as it is" : answersTo(goesOut);
     const secret = isSecret(data);
     const unreported = secret && !data.secret?.restricted && trackerOf(data.key).hasConfidential
@@ -375,18 +381,22 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
         : advice?.text, main: first
         ?? { correct: "c", ask: "" }[advice?.decision] ?? (unreported ? "x" : !secret && canMerge ? "m" : "a"),
         texts: asItWas ? undefined : texts,
-        proposal: { w: "Do all that Claude prepared?", p: "Post this message?", y: "Have Claude change the fix?",
+        proposal: { w: doAll, p: doAll, y: "Have Claude change the fix?",
           k: `Solve ${others} with this fix too?` }[first]
           ?? { correct: "Have it corrected first?", ask: "What do you decide?" }[advice?.decision]
           ?? (secret ? "Is this fix right? It then goes to a private fork." : !texts ? "Approve this fix?"
             : `${capital(agreed)}?`),
         what: { c: "Claude corrects what it says above, then you review it again.",
-          w: [posts.length > 0 && "The messages above go out under your name.",
-          also.length > 0 && `You get ${others} too, closed after the merge.`,
-          code && "Claude then changes the fix, and you review it again."].filter(Boolean).join(" "),
-          p: "You can change its text before it goes out under your name.",
+          w: [posts.length > 1 ? "Their texts are at the end of the Discussion."
+            : `${posts.length > 0 ? "The text to post" : "The whole of it"} is at the end of the Discussion.`,
+          posts.length > 0 && `${posts.length > 1 ? "They go" : "It goes"} out under your name.`,
+          also.length > 0 && `${others} ${also.length > 1 ? "are" : "is"} linked to this one, and closed after `
+            + "the merge.",
+          code ? "Claude then changes the fix, and you review it again." : "You then decide about the fix itself."]
+            .filter(Boolean).join(" "),
+          p: "It is at the end of the Discussion. You can change its text before it goes out under your name.",
           k: "It is assigned to you when nobody has it, linked to this one, and closed after the merge.",
-          y: "Claude changes the fix as it says above, then you review it again.",
+          y: "Claude makes the changes listed at the end of the Discussion, then you review the fix again.",
           x: "Claude writes who can do what, on which versions, and its score. You read it before it is created.",
           m: `${asItWas ? "The factory changed nothing in it." : "It goes out now, with the texts shown here."
           } Nothing more to do unless a check or someone objects.`,
