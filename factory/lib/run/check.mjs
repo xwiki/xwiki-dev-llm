@@ -75,6 +75,15 @@ async function critique({ term, record, config }, outside) {
  */
 export async function reviewAlone({ term, record, config }, outside) {
   const { data } = record;
+  // The author of the fix says that what broke elsewhere is not its fault: the code is the one just reviewed.
+  if (data.review?.reviewed) {
+    const { of, result } = data.review.reviewed;
+    delete data.review.reviewed;
+    const isSame = of === hash(await readFile(record.path("fix.patch")));
+    if (isSame) data.stages.review.result = { ...result, added: [] };
+    await record.save();
+    if (isSame) return "ready";
+  }
   if (!await finishStage({ term, record, config, id: "review", label: "Review", run: critique }, outside)) {
     return "stopped";
   }
@@ -98,9 +107,10 @@ export async function reviewAlone({ term, record, config }, outside) {
 const AGAIN_MS = 24 * 3_600_000;
 
 /**
- * Runs the functional tests of what else uses what the fix touches, and sends it back when it breaks one. Those that
- * ran with the same code are not run again, nor those that could not run a short time ago. That none can run never
- * stops the run: the operator is told. Resolves as reviewAlone() does.
+ * Runs the functional tests of what else uses what the fix touches, and sends it back when it breaks one, unless it
+ * comes back unchanged: its author says that it is not its fault, and the operator is told. Those that ran with the
+ * same code are not run again, nor those that could not run a short time ago. That none can run never stops the run:
+ * the operator is told. Resolves as reviewAlone() does.
  */
 export async function usesAlone({ term, record, config }, outside) {
   const { data } = record;
@@ -140,10 +150,14 @@ export async function usesAlone({ term, record, config }, outside) {
   await record.save();
   const broken = brokenUses(data);
   const { rounds = 0 } = data.stages.uses;
-  if (broken.length === 0 || rounds >= limits.rounds) return "ready";
+  if (broken.length === 0 || rounds >= limits.rounds || data.stages.uses.sent === hash(patch)) return "ready";
   term.step("Other uses: the fix breaks another feature, so it goes back…");
   data.stages.uses.rounds = rounds + 1;
+  data.stages.uses.sent = hash(patch);
   data.review ??= { round: 1, comments: "" };
+  const { result } = data.stages.review;
   await sendBack(record, patch, { broken });
+  data.review.reviewed = { of: hash(patch), result };
+  await record.save();
   return "sent";
 }

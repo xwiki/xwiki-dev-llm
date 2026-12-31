@@ -378,7 +378,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.quality = [...seen.quality ?? [], [modules, knownRed]];
       return { log: "", without: { check: "enforcer", text: "bounds" } };
     },
-    redWithout: async (name, { red }) => {
+    redWithout: async (name, { red, modules }) => {
+      seen.builtWithout = [...seen.builtWithout ?? [], modules];
       seen.without = [...seen.without ?? [], red.map(({ select }) => select)];
       return { log: "", without: red.map(() => ["a.IT#old: t m"]) };
     },
@@ -1201,14 +1202,16 @@ test("what fails without the fix too stops nothing, and what still breaks or can
   const look = async (used, patches = ["one", "two", "three"]) => {
     rmSync(join(root, "runs"), { recursive: true, force: true });
     const { seen } = await looked(patches, [{}], { ...uses, critiques: [...uses.critiques], used });
-    return [seen.used.length, saved().look];
+    return [seen.used.length, saved().look, seen.critiques.length];
   };
-  assert.deepEqual(await look([redWith("old")]), [1, []]);
-  assert.deepEqual(await look([redWith("a"), redWith("b"), redWith("c")]), [3, ["It breaks another feature."]]);
-  // The author can refuse: the same code is not tried again.
-  assert.deepEqual(await look([redWith("a")], ["one", "one", "one"]), [1, ["It breaks another feature."]]);
+  assert.deepEqual(await look([redWith("old")]), [1, [], 1]);
+  assert.deepEqual(await look([redWith("a"), redWith("b"), redWith("c")]), [3, ["It breaks another feature."], 3]);
+  // The author can refuse: the same code is not tried, reviewed nor sent back again.
+  assert.deepEqual(await look([redWith("a")], ["one", "one"]), [1, ["It breaks another feature."], 1]);
+  assert.equal(saved().stages.fix.attempts, 2);
+  assert.ok(saved().stages.review.result.answer);
   assert.deepEqual(await look([new Error("No room left")]),
-    [1, ["Something else that uses it could not be checked."]]);
+    [1, ["Something else that uses it could not be checked."], 1]);
   assert.match(saved().stages.uses.result.tests[0].text, /could not run here: No room left$/);
 });
 
@@ -2548,6 +2551,21 @@ test("a functional test that fails is only blamed on the fix when it passes with
   assert.match(JSON.stringify(saved().stages.fix.result.checked.checks), /5 tests pass\. These fail without.*#old/);
   // It did not pass: another round must run it again.
   assert.equal(saved().functional, undefined);
+});
+
+test("a large repository has what the fix touches built without it before that, but for what the fix adds", async () => {
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const red = { ...GREEN, red: [{ module: "it", select: "XIT", tests: ["a.IT#old: t m"], passed: 5, problem: "X" }] };
+  const { seen, outside, go } = accepted({ config, fixes: [FIX], verified: [red] });
+  const { checkout } = outside;
+  outside.checkout = async (repository, folder) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "pom.xml"), "");
+    return checkout();
+  };
+  assert.equal(await go(), 0);
+  // The module "web" has no pom.xml there.
+  assert.deepEqual(seen.builtWithout, [["."]]);
 });
 
 test("a fix that weakens a test is refused before any build, and a red one goes back to the session", async () => {

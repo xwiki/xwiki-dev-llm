@@ -48,11 +48,17 @@ export const loadBrowser = async (name, config, outside) => {
 const packagesOf = async ({ folder, tests, modules, alone }, outside) => alone && tests.some(inScript)
   ? (await outside.scriptModules(folder, [...new Set(modules)])).packages : [];
 
-/** Runs in a clean sandbox, without any change, the functional tests that are `red`: what fails, in the same order. */
-const redBefore = async ({ term, record, config, folder, url, logName, red, say }, outside) =>
+/**
+ * Runs in a clean sandbox, without any change, the functional tests that are `red`: what fails, in the same order.
+ * `modules` and `packages` are those of the change, which a large repository would not build for them.
+ */
+const redBefore = async ({ record, config, folder, url, logName, red, modules = [], packages, say }, outside) =>
   (await inCleanSandbox({ record, folder, url, logName }, async (clean) => {
     await loadBrowser(clean, config, outside);
-    return outside.redWithout(clean, { red, alone: isLarge(config, record.data.repository), say });
+    const alone = isLarge(config, record.data.repository);
+    // A module that the change adds is not there without it.
+    const there = alone ? modules.filter((module) => existsSync(join(folder, module, "pom.xml"))) : [];
+    return outside.redWithout(clean, { red, alone, modules: there, packages, say });
   }, outside)).without;
 
 /** Adds to what is known to fail without the change, which the next checks then leave out. */
@@ -118,7 +124,7 @@ export async function proveRed(
     return { failures: result.failures, caughtToo: older.flatMap((one) => one.tests) };
   }
   term.step("Older tests of the class fail too, looking whether they do without the new one…");
-  const without = await redBefore({ term, record, config, folder, url, red: older, say: term.step,
+  const without = await redBefore({ record, config, folder, url, red: older, say: term.step,
     logName: logName.replace(".log", "-older.log") }, outside);
   if (!older.every(({ tests: names }, i) => names.every((one) => without[i].map(testOf).includes(one)))) return result;
   addKnownRed(record, older.flatMap((one) => one.tests));
@@ -162,7 +168,7 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
   }
   if (red.length > 0) {
     term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");
-    const without = await redBefore({ term, record, config, folder, url, red,
+    const without = await redBefore({ record, config, folder, url, red, modules, packages: scripts?.packages,
       logName: logName.replace(".log", "-functional.log"), say: (text) => term.step(`Verify: ${text}`) }, outside);
     const { problem, checks, notRun } = judgeFunctional(red, without);
     if (problem) return { ...result, problem };
@@ -187,16 +193,19 @@ export async function runUses({ term, record, config, folder, url, patch, change
   const say = (text) => term.step(`Other uses: ${text}`);
   const changed = modulesOf(changes, poms(folder, changes), alone);
   const scripts = alone ? await outside.scriptModules(folder, changed) : undefined;
+  const packages = scripts?.packages ?? [];
+  const modules = [...changed, ...scripts?.built ?? []];
   const { tests: ran } = await inCleanSandbox({ record, folder, url, patch, logName: "uses.log" }, async (clean) => {
     await loadBrowser(clean, config, outside);
-    return outside.checkUses(clean, { modules: [...changed, ...scripts?.built ?? []], alone, tests, say,
-      testModules: testModulesOf(changes, poms(folder, changes)), packages: scripts?.packages ?? [],
+    return outside.checkUses(clean, { modules, alone, tests, say,
+      testModules: testModulesOf(changes, poms(folder, changes)), packages,
       knownRed: record.data.knownRed });
   }, outside);
   const red = ran.filter(({ state }) => state === "red");
   if (red.length === 0) return ran;
   say("some are red, looking whether they are without the change…");
-  const without = await redBefore({ term, record, config, folder, url, red, logName: "uses-before.log", say }, outside);
+  const without = await redBefore({ record, config, folder, url, red, modules, packages, say,
+    logName: "uses-before.log" }, outside);
   return ran.map((one) => {
     const at = red.indexOf(one);
     if (at < 0) return one;

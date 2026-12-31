@@ -186,12 +186,14 @@ export const hash = (content) => createHash("sha256").update(content).digest("he
 export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   const { stages, review, reviewer, talk } = record.data;
   delete review.approved;
+  delete review.reviewed;
   // It is about this fix, not about the next one. What the operator agreed to waits until they send it.
   if (talk) talk.proposed = [];
   if (asNew) {
     delete review.advised;
     if (reviewer) reviewer.rounds = 0;
     delete stages.uses?.rounds;
+    delete stages.uses?.sent;
     // What its author answered about it still holds when only the tests change.
     if (record.data.pictured) record.data.pictured.rounds = 0;
     // The operator saw it, and asks for something else. When the factory changes the fix by itself, it stays.
