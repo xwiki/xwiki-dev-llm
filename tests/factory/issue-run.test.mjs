@@ -3422,6 +3422,17 @@ test("one click does all that Claude prepared, then has the fix changed, and Cla
   assert.match(seen.talks[1].prompt, /Posted since[^]*Spacing[^]*This fix now has to solve these too[^\n]*BLOG-2/);
 });
 
+test("several messages and issues are counted in the question about all of them", async () => {
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }], reviews: ["d", "Do it", "q"],
+    talks: [{ reply: "Ready", toApply: [], posts: [{ on: "forum:12", text: "One" }, { on: "forum:13", text: "Two" }],
+      alsoFixes: ["BLOG-2", "BLOG-3"] }] });
+  await go();
+  assert.deepEqual(seen.proposes, [
+    "Post these 2 messages, then solve BLOG-2 and BLOG-3 with this fix too?",
+    "Their texts are at the end of the Discussion. They go out under your name. BLOG-2 and BLOG-3 are linked to this "
+      + "one, and closed after the merge. You then decide about the fix itself."]);
+});
+
 test("what could not be sent stops the click on everything, before the fix changes", async () => {
   const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }],
     reviews: ["d", "Do it", "w", "a", "b", "a", "a"], unposted: true,

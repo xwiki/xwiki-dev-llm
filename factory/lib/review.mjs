@@ -341,7 +341,8 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
     const goesOut = data.publish?.url || data.taken ? "send what changed to the pull request" : "open the pull request";
     const merged = `merge it once ${approved}its checks pass`;
     const answersTo = (what) => canMerge ? `${what}, then ${merged}` : what;
-    const ready = [posts.length > 0 && `post ${posts.map(({ on }) => placeName(on)).join(" and ")}`,
+    const ready = [posts.length > 0 && `post ${posts.length > 1 ? `these ${posts.length} messages`
+      : placeName(posts[0].on)}`,
       also.length > 0 && `solve ${others} with this fix too`, code && "change the fix"].filter(Boolean)
       .join(", then ");
     const doAll = ready && `${capital(ready)}?`;
@@ -386,9 +387,11 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
           ?? (secret ? "Is this fix right? It then goes to a private fork." : !texts ? "Approve this fix?"
             : `${capital(agreed)}?`),
         what: { c: "Claude corrects what it says above, then you review it again.",
-          w: [`${posts.length > 0 ? "The text to post" : "The whole of it"} is at the end of the Discussion.`,
-          posts.length > 0 && "It goes out under your name.",
-          also.length > 0 && `${others} is linked to this one, and closed after the merge.`,
+          w: [posts.length > 1 ? "Their texts are at the end of the Discussion."
+            : `${posts.length > 0 ? "The text to post" : "The whole of it"} is at the end of the Discussion.`,
+          posts.length > 0 && `${posts.length > 1 ? "They go" : "It goes"} out under your name.`,
+          also.length > 0 && `${others} ${also.length > 1 ? "are" : "is"} linked to this one, and closed after `
+            + "the merge.",
           code ? "Claude then changes the fix, and you review it again." : "You then decide about the fix itself."]
             .filter(Boolean).join(" "),
           p: "It is at the end of the Discussion. You can change its text before it goes out under your name.",
