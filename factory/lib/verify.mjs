@@ -542,10 +542,21 @@ export function judgeDependents(after, before) {
 
 /**
  * Runs in the sandbox `name`, without the change, the functional tests that are `red` with it, as verify() gives them.
- * Resolves to `{ log, without }`: for each, the tests that fail.
+ * Resolves to `{ log, without }`: for each, the tests that fail. The `modules` that the change touches and the
+ * JavaScript `packages` before them are built first: the published ones can be of another day. When they do not build,
+ * the published ones are used.
  */
-export async function redWithout(name, { red, alone, say }, runner = run) {
+export async function redWithout(name, { red, alone, modules = [], packages = [], say }, runner = run) {
   let log = "";
+  if (modules.length > 0) {
+    say("building what the change touches, without it…");
+    const first = await buildForTests(name, { modules, packages, build: async (args, reports) => {
+      const built = await maven(name, CHECKOUT, args, reports, runner);
+      log += `\n===== mvn ${args.join(" ")} =====\n\n${built.output}`;
+      return built;
+    } }, runner).catch(({ message }) => `\n${message}\n`);
+    log += first;
+  }
   const without = [];
   for (const { module, select } of red) {
     const result = await withDownloads({ name, say, build: async () => {
@@ -648,7 +659,8 @@ export async function checkUses(name, { modules, testModules, packages, tests, a
   // Each test builds what it needs in a small repository.
   if (alone) {
     say("building the change…");
-    log += await buildForTests(name, { modules: [...modules, ...testModules], packages, build }, runner);
+    const first = await buildForTests(name, { modules: [...modules, ...testModules], packages, build }, runner);
+    log += first;
   }
   const done = [];
   for (const test of tests) {

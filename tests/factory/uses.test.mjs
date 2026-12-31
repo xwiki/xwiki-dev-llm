@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   checksOfUses, notRunOf, passedUses, problemWithUses, settleOwn, testsOfUses, usesOf,
 } from "../../factory/lib/uses.mjs";
-import { checkUses } from "../../factory/lib/verify.mjs";
+import { checkUses, redWithout } from "../../factory/lib/verify.mjs";
 
 const at = (name) => ({ module: `${name}-test`, select: `AllIT$Nested${name}IT` });
 const NO_TEST = { module: "", select: "" };
@@ -106,7 +106,8 @@ test("the change is built once, then each test says whether it passes, fails or 
   };
   const run = (alone) => checkUses("box", { modules: ["core"], testModules: ["objects"], packages: [], alone,
     tests: ["A", "B", "C", "D"].map(at), say: () => {} }, runner);
-  const { tests } = await run(true);
+  const { tests, log } = await run(true);
+  assert.match(log, /DskipTests[^]*NestedAIT/);
   assert.match(builds[0], /-Plegacy,docker,integration-tests -pl core,objects .*-DskipTests .*checkstyle\.skip=true/);
   assert.deepEqual(tests.map(({ state }) => state), ["passed", "red", "notRun", "passed"]);
   assert.match(tests[0].text, /^Functional test AllIT\$NestedAIT passes \(1 tests\)\.$/);
@@ -114,4 +115,27 @@ test("the change is built once, then each test says whether it passes, fails or 
   assert.match(tests[3].text, /on the second try only/);
   // The one that is red runs twice.
   assert.equal(builds.length, 1 + 6);
+});
+
+test("what the change touches is built without it before the tests that are red with it", async () => {
+  const builds = [];
+  let code = 0;
+  const runner = async (program, args) => {
+    if (args[5].includes("mvn")) {
+      builds.push(args.slice(7).join(" "));
+      return { code: builds.at(-1).includes("-DskipTests") ? code : 0, stdout: Buffer.from("log"), stderr: "" };
+    }
+    return { code: 0, stdout: Buffer.from(""), stderr: "" };
+  };
+  const run = (modules) => redWithout("box", { red: [at("A")], alone: true, modules, say: () => {} }, runner);
+  const { log } = await run(["core"]);
+  assert.match(builds[0], /-pl core .*-DskipTests/);
+  assert.match(builds[1], /NestedAIT/);
+  assert.match(log, /DskipTests[^]*NestedAIT/);
+  // What does not build is left as it is published.
+  code = 1;
+  assert.equal((await run(["core"])).without.length, 1);
+  assert.equal(builds.length, 4);
+  await run([]);
+  assert.equal(builds.length, 5);
 });
