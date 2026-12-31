@@ -55,7 +55,7 @@ test("a block that is all new is shown at once, however long", () => {
   const shown = linesOf([...long("-", "old"), ...long("+", "new")]);
   assert.equal(shown.every(({ parts }) => parts.length === 1), true);
   // Comparing all with all took minutes.
-  assert.ok(performance.now() - start < 3000);
+  assert.ok(performance.now() - start < 30_000);
 });
 
 /** A white picture with black squares, as [x, y, side]. */

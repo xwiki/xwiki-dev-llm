@@ -120,26 +120,33 @@ describe("the pages in a browser", { skip }, () => {
   });
 
   test("a newer version of the factory is told, and what a restart waits for", async (t) => {
-    const asked = [];
     let state = { newer: 1 };
-    const page = await open(t, { at: "", restart: { state: () => state, start: () => asked.push("start"),
-      cancel: () => asked.push("cancel") } });
+    let start;
+    let cancel;
+    const started = new Promise((resolve) => {
+      start = resolve;
+    });
+    const cancelled = new Promise((resolve) => {
+      cancel = resolve;
+    });
+    const page = await open(t, { at: "", restart: { state: () => state, start: () => start(),
+      cancel: () => cancel() } });
     const shown = () => page.texts("#newer > :not([hidden])");
     await page.there("#newer:not([hidden])");
     assert.deepEqual(await shown(), ["A newer version of the factory is available, with 1 change.",
       "Update it once the current steps end"]);
     await page.click("#newer button", "Update");
-    await page.until(() => true);
+    await started;
     state = { newer: 1, waits: ["BLOG-1"] };
     page.pages.changed();
     await page.there("#restart[hidden]");
     assert.deepEqual(await shown(), ["The factory restarts by itself once this ends: BLOG-1. "
       + "Nothing new starts until then.", "Do not restart"]);
     await page.click("#newer button", "Do not");
+    await cancelled;
     state = {};
     page.pages.changed();
     await page.there("#newer[hidden]");
-    assert.deepEqual(asked, ["start", "cancel"]);
   });
 
   test("a card says what it waits for, and the board how much is not started", async (t) => {

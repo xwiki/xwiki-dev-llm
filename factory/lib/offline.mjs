@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { loadNewVersions } from "./images.mjs";
+import { loadMissing } from "./images.mjs";
 import { factoryRoot } from "./record.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
@@ -112,11 +112,11 @@ export async function giveDownloads(name, { kept = earlier } = {}, runner) {
 
 /**
  * Has `build` run a functional test in the sandbox `name`, again as long as it shows something more that it needs,
- * which is downloaded, `load` being for a new version of a Docker image. `also` adds something else that it needs, from
+ * which is downloaded, `load` being for a Docker image. `also` adds something else that it needs, from
  * the result of the build, and tells if it did. What a test missed is `kept`: giveDownloads() has the next ones start
  * with it. Resolves to the last result.
  */
-export async function withDownloads({ name, build, say, also = async () => false, load = loadNewVersions,
+export async function withDownloads({ name, build, say, also = async () => false, load = loadMissing,
   kept = earlier }, runner) {
   const inside = async (script, args = []) => {
     const { code, stdout, stderr } = await execIn(name, script, { args, timeout: 1_800_000 }, runner);
@@ -131,7 +131,7 @@ export async function withDownloads({ name, build, say, also = async () => false
     const images = await load(name, result.output, runner);
     if (images.some((image) => !tried.includes(image))) {
       tried.push(...images);
-      say(`Its new Docker images were loaded, running it again: ${images.join(", ")}…`);
+      say(`The Docker images that it misses were loaded, running it again: ${images.join(", ")}…`);
       continue;
     }
     const isNew = (artifact) => !tried.includes(artifact);

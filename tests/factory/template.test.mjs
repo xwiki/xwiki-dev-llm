@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync,
 } from "node:fs";
@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { giveDownloads, missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
-import { loadNewVersions, missingImages, neededImages } from "../../factory/lib/images.mjs";
+import { isNamedByXWiki, loadMissing, missingImages, neededImages } from "../../factory/lib/images.mjs";
 import { describeRefused, dropTemplates, ensureTemplate, templateName } from "../../factory/lib/template.mjs";
 
 test("the template downloads what XWiki did not find when it installed the extension", () => {
@@ -61,34 +61,67 @@ test("a new version of a Docker image that the tests use is loaded, and nothing 
   const there = async () => ({ code: 0, stderr: "", stdout: Buffer.from("testcontainers/ryuk:0.12.0\nalpine:3.17\n") });
   const ask = async (...names) => {
     const seen = [];
-    const loaded = await loadNewVersions("box", names.map((one) =>
+    const loaded = await loadMissing("box", names.map((one) =>
       `failed to resolve reference "docker.io/${one}": 403`).join("\n"), there, {
       send: async (name, images) => seen.push(["send", name, ...images]),
-      remember: async (images) => seen.push(["remember", ...images]) });
+      remember: async (images) => seen.push(["remember", ...images]), isNamed: async (one) => one === "nginx:1.27" });
     return { loaded, seen };
   };
   assert.deepEqual(await ask("testcontainers/ryuk:0.14.0", "someone/miner:1"), { loaded: ["testcontainers/ryuk:0.14.0"],
     seen: [["send", "box", "testcontainers/ryuk:0.14.0"], ["remember", "testcontainers/ryuk:0.14.0"]] });
   assert.deepEqual(await ask("someone/ryuk:0.14.0"), { loaded: [], seen: [] });
+  assert.deepEqual(await ask("nginx:1.27", "nginx:1.28"), { loaded: ["nginx:1.27"],
+    seen: [["send", "box", "nginx:1.27"], ["remember", "nginx:1.27"]] });
   const digest = `testcontainers/ryuk@sha256:${"a".repeat(64)}`;
   assert.deepEqual(await ask(digest), { loaded: [], seen: [] });
   const missing = 'failed to resolve reference "docker.io/testcontainers/ryuk:9": 403';
-  const none = await loadNewVersions("box", missing, there, { send: async () => {
+  const none = await loadMissing("box", missing, there, { send: async () => {
     throw new Error("docker could not download it");
-  }, remember: async () => assert.fail("It is not there") });
+  }, remember: async () => assert.fail("It is not there"), isNamed: async () => false });
   assert.deepEqual(none, []);
   // It was loaded, and is not why the test cannot run.
   assert.deepEqual(await ask("testcontainers/ryuk:0.12.0"), { loaded: [], seen: [] });
 });
 
-test("a functional test runs again once the new version of an image is there, and once only", async () => {
+test("only the main branch of a repository of XWiki tells which images XWiki uses", async () => {
+  const root = mkdtempSync(join(tmpdir(), "factory-images-test-"));
+  const origin = join(root, "origin");
+  const git = (folder, ...args) => execFileSync("git", ["-C", folder, "-c", "user.name=a", "-c", "user.email=a@b.c",
+    ...args], { stdio: "pipe" });
+  const save = (folder, file, image) => {
+    writeFileSync(join(folder, file), `String IMAGE = "${image}";\n`);
+    git(folder, "add", ".");
+    git(folder, "commit", "-qm", "a");
+  };
+  try {
+    assert.equal(await isNamedByXWiki("nginx:1.27", root), false);
+    mkdirSync(origin);
+    git(origin, "init", "-q");
+    save(origin, "RepositoryIT.java", "nginx:1.27");
+    save(origin, "notes.md", "someone/miner:1");
+    const copy = join(root, "repositories", "xwiki-platform");
+    git(root, "clone", "-q", origin, copy);
+    save(copy, "OtherIT.java", "someone/other:1");
+    git(copy, "remote", "set-url", "origin", "https://github.com/xwiki-contrib/application-blog.git");
+    assert.equal(await isNamedByXWiki("nginx:1.27", root), false);
+    git(copy, "remote", "set-url", "origin", "https://github.com/xwiki/xwiki-platform.git");
+    assert.equal(await isNamedByXWiki("nginx:1.27", root), true);
+    for (const image of ["nginx:1.2", "someone/miner:1", "someone/other:1", "--all"]) {
+      assert.equal(await isNamedByXWiki(image, root), false, image);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a functional test runs again once the image that it misses is there, and once only", async () => {
   const steps = [];
   const results = [{ code: 1, output: "asks for ryuk:2" }, { code: 1, output: "still asks for ryuk:2" }];
   const last = await withDownloads({ name: "box", build: async () => results.shift(), say: (text) => steps.push(text),
     load: async (name, output) => output.includes("ryuk:2") ? ["ryuk:2"] : [] },
   async () => ({ code: 0, stdout: Buffer.from(""), stderr: "" }));
   assert.equal(last.output, "still asks for ryuk:2");
-  assert.deepEqual(steps, ["Its new Docker images were loaded, running it again: ryuk:2…"]);
+  assert.deepEqual(steps, ["The Docker images that it misses were loaded, running it again: ryuk:2…"]);
 });
 
 test("what a test misses is downloaded, and kept for the next ones", async () => {
