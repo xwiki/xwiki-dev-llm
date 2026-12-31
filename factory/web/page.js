@@ -895,7 +895,8 @@ await loadTrackers();
           // They are created one by one.
           i === 0 && answerHere("i")], "draft");
       }),
-      ...ready.length > 0 ? [el("div", [el("b", "Ready, and done only when you click above"), ...ready], "known")] : [],
+      ...ready.length > 0 ? [Object.assign(el("div", [el("b", "Ready, and done only when you click above"), ...ready],
+        "known"), { id: "ready" })] : [],
       ...!isEarly(step) ? [] : [
         ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
         ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : [], answerHere("c"), answerHere("o")],
@@ -1287,8 +1288,15 @@ await loadTrackers();
       openTab?.(TALKS[talkNow()][0]);
       $("message")?.focus();
     });
+    // It is under a discussion that can be long, or in a tab that is closed.
+    const isReady = ["decision", "after"].includes(question?.view) && question.write && prepared().length > 0;
+    const read = isReady && el("button", "Read what is ready");
+    if (read) read.addEventListener("click", () => {
+      openTab?.(TALKS[question.view][0]);
+      $("ready")?.scrollIntoView();
+    });
     drawTurn({ root: $("turn"), answers: $("answers") }, { el, title, why, press, what,
-      content: [notes(), said && el("p", said, "said-on-code"), words, toNext].filter(Boolean),
+      content: [notes(), said && el("p", said, "said-on-code"), read, words, toNext].filter(Boolean),
       say, choices: sorted(all, { main, write: said ? undefined : write, elsewhere }) });
   }
 

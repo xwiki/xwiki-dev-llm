@@ -551,7 +551,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title, choices, { view, write, waits, ready, why, texts } = {}) => {
+    ask: async (title, choices, { view, write, waits, ready, why, texts, proposal, what, main } = {}) => {
       // The page shows it above the texts that would go out.
       if (texts?.what) seen.said.push(texts.what);
       // The page has a place for the message only in the content of a step.
@@ -584,6 +584,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.reviews.push(title);
         seen.why = why;
         seen.choices = Object.keys(choices);
+        seen.proposes = [proposal, what?.[main]];
         const next = reviews.shift();
         return typeof next === "function" ? next() : next;
       }
@@ -3402,13 +3403,18 @@ test("one click does all that Claude prepared, then has the fix changed, and Cla
   const posts = [{ on: "forum:12", text: "Hello" }];
   const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }, { answer: FIXED }],
     reviews: ["d", "Post it, take BLOG-2, then change it", () => {
-      choices = seen.choices;
+      ({ choices, proposes: told } = seen);
       return "w";
     }, "d", "And now?", "a"],
     talks: [{ reply: "Ready", toApply: [], proposed: ["Keep one rule"], posts, alsoFixes: ["BLOG-2"] },
       { reply: "Fine", toApply: [] }] });
   let choices;
+  let told;
   assert.equal(await go(), 0);
+  assert.deepEqual(told, [
+    "Post the message on the forum, then solve BLOG-2 with this fix too, then change the fix?",
+    "The text to post is at the end of the Discussion. It goes out under your name. BLOG-2 is linked to this one, "
+      + "and closed after the merge. Claude then changes the fix, and you review it again."]);
   assert.ok(["w", "p", "k", "y"].every((one) => choices.includes(one)));
   assert.deepEqual(seen.posted, ["forum:12 Hello"]);
   assert.deepEqual(saved().also.map(({ key }) => key), ["BLOG-2"]);

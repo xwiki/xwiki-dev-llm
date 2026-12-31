@@ -43,6 +43,11 @@ const remarkOf = ({ after }, on) => after?.heard?.find(({ id }) => on === `comme
 
 const isNewTopic = ({ on }) => on === "forum:new";
 
+/** What a message is, in a few words, from where it goes: "the comment on XWIKI-1". */
+export const placeName = (on) => on === "forum:new" ? "the new topic on the forum"
+  : on.startsWith("forum:") ? "the message on the forum" : on.startsWith("comment:") ? "the answer on the pull request"
+    : `the comment on ${partsOf(on).key}`;
+
 /** Where a message goes, as readPlace() says it, for the run of `data`. */
 const placeOf = async (post, data, outside, before) => {
   const { on } = post;
