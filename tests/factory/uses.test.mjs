@@ -106,7 +106,8 @@ test("the change is built once, then each test says whether it passes, fails or 
   };
   const run = (alone) => checkUses("box", { modules: ["core"], testModules: ["objects"], packages: [], alone,
     tests: ["A", "B", "C", "D"].map(at), say: () => {} }, runner);
-  const { tests } = await run(true);
+  const { tests, log } = await run(true);
+  assert.match(log, /DskipTests[^]*NestedAIT/);
   assert.match(builds[0], /-Plegacy,docker,integration-tests -pl core,objects .*-DskipTests .*checkstyle\.skip=true/);
   assert.deepEqual(tests.map(({ state }) => state), ["passed", "red", "notRun", "passed"]);
   assert.match(tests[0].text, /^Functional test AllIT\$NestedAIT passes \(1 tests\)\.$/);
