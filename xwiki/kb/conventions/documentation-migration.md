@@ -17,7 +17,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/HandleExtensionPages/
   - https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/WorkingAttachments/
 provenance: official
-last-confirmed: 2026-10-20
+last-confirmed: 2026-12-31
 related: [conventions/page-deletion.md, conventions/documentation.md, conventions/documentation-mechanics.md]
 ---
 
@@ -110,7 +110,8 @@ appears in the Backlinks" — is what narrows it. Triage before touching anythin
 | A *prose* link whose intent is "read about this" | **Repoint** |
 | A link whose intent is "install this extension" (a prerequisite list) | **Keep** — the extension page is the correct target and still exists |
 | A dated blog post (release announcement, article) | **Keep** — a historical record, and it points at the extension page on purpose |
-| Registry livetables, `ChangeRequest.Data.*`, `WebPreferences`, demo/test wikis | **Keep** — generated or incidental, not documentation |
+| An **open** change request on such a page | **Repoint** there too — merging it writes the old link back onto the live page |
+| Registry livetables, a **closed** `ChangeRequest.Data.*`, `WebPreferences`, demo/test wikis | **Keep** — generated or incidental, not documentation |
 
 So the same link text can need opposite treatment on two sibling pages, depending on whether it says
 *install the extension* or *see how to configure it*: read the surrounding sentence, not the link
