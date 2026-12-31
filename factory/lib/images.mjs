@@ -1,11 +1,13 @@
 // The Docker images that the functional tests start from. Docker Hub is closed in a sandbox: they come from this
 // machine.
 import { randomUUID } from "node:crypto";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { factoryRoot } from "./record.mjs";
 import { sendImages } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
+
+const XWIKI = /^https:\/\/github\.com\/xwiki\//;
 
 /** The Docker images that a functional test asked for and that the sandbox does not have, from its output. */
 export const missingImages = (output) => [...new Set([
@@ -46,21 +48,40 @@ export async function rememberImages(images, root = factoryRoot()) {
 }
 
 /**
- * Loads in the sandbox `name` the images that a functional test did not find, from its `output`, when it has another
- * version of each: XWiki moved to a new version of its test framework. A change under test can ask for one too, but
- * only of an image that is there already, from the same publisher. Any other is for the operator to allow. Resolves to
- * those loaded, none when one cannot be downloaded: the test then says what it misses.
+ * Whether Java code of the main branch of a repository of XWiki names `image`, in the copies kept on this machine in
+ * `root`. Those of contributed extensions do not count: every sandbox then gets the image.
  */
-export async function loadNewVersions(
-  name, output, runner = run, { send = sendImages, remember = rememberImages } = {}) {
+export async function isNamedByXWiki(image, root = factoryRoot(), runner = run) {
+  const folder = join(root, "repositories");
+  for (const repository of await readdir(folder).catch(() => [])) {
+    const git = (...args) => runner("git", ["-C", join(folder, repository), ...args], {});
+    const { stdout } = await git("remote", "get-url", "origin");
+    if (!XWIKI.test(stdout.toString().trim())) continue;
+    const { code } = await git("grep", "--quiet", "--fixed-strings", "-e", `"${image}"`, "refs/remotes/origin/HEAD",
+      "--", "*.java");
+    if (code === 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Loads in the sandbox `name` the images that a functional test did not find, from its `output`: those that the main
+ * branch of XWiki names, and those that the sandbox has in another version, as XWiki moved to a new version of its
+ * test framework. A change under test cannot bring any other, which is for the operator to allow. Resolves to those
+ * loaded, none when one cannot be downloaded: the test then says what it misses.
+ */
+export async function loadMissing(name, output, runner = run,
+  { send = sendImages, remember = rememberImages, isNamed = isNamedByXWiki } = {}) {
   const missing = missingImages(output);
   if (missing.length === 0) return [];
   const { stdout } = await execIn(name, "docker images --format '{{.Repository}}:{{.Tag}}'", {}, runner);
   const there = stdout.toString().split("\n");
   const nameOf = (image) => image.replace(/:[^/]*$/, "");
   // One asked for by its digest is not listed as such, so nothing would tell that it was loaded.
-  const images = missing.filter((image) => !image.includes("@") && !there.includes(image)
-    && there.some((other) => nameOf(other) === nameOf(image)));
+  const images = [];
+  for (const image of missing.filter((one) => !one.includes("@") && !there.includes(one))) {
+    if (there.some((other) => nameOf(other) === nameOf(image)) || await isNamed(image)) images.push(image);
+  }
   if (images.length === 0) return [];
   try {
     await send(name, images);
