@@ -147,6 +147,7 @@ export async function runSignedIn(name, asked,
   { runner = run, login = boxLogin, wait = () => sleep(LOOK_MS), now = Date.now } = {}) {
   const inside = (program, args, { input, timeout }) =>
     execIn(name, '. "$HOME/env.sh"; exec "$@"', { args: [program, ...args], input, timeout }, runner);
+  const start = now();
   let session = await runSession(name, asked, runner);
   let { log } = session;
   let waitedMs = 0;
@@ -160,9 +161,11 @@ export async function runSignedIn(name, asked,
       await execIn(name, "true", { timeout: 60_000 }, runner);
     } while (await login.again(inside));
     waitedMs += now() - since;
+    // What it worked before counts in its time cap.
+    const minutes = Math.max(1, asked.minutes - (now() - start - waitedMs) / 60_000);
     // One that was refused at once has nothing to go on with.
-    session = await runSession(name, session.id && session.costUsd > 0 ? { ...asked, resume: session.id,
-      prompt: "You were stopped for a while. Go on where you were, then answer as you were asked." } : asked, runner);
+    session = await runSession(name, { ...asked, minutes, ...session.id && session.costUsd > 0 && { resume: session.id,
+      prompt: "You were stopped for a while. Go on where you were, then answer as you were asked." } }, runner);
     log += session.log;
   }
 }

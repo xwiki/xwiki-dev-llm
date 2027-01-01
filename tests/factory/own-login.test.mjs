@@ -21,6 +21,11 @@ test("a session tells whether the login of this machine works, and only when it 
   assert.equal(login.problem(), undefined);
   await ask({ is_error: true, result: "API Error: 529 Overloaded" }, 1);
   assert.equal(login.problem(), undefined);
+  // So does one that its caps stopped.
+  login.heard({ status: "failed", isError: true, detail: plan });
+  login.heard({ status: "time cap" });
+  assert.equal(login.problem(), plan);
+  login.heard({ status: "done" });
   // Its own words.
   await ask({ is_error: false, result: "They ask about OAuth and /bin/login/XWiki" });
   assert.equal(login.problem(), undefined);
@@ -48,6 +53,7 @@ test("a session whose login is refused in the sandbox waits, then goes on where 
     const problems = [];
     login.follow((problem) => problems.push(problem));
     const asked = [];
+    const limits = [];
     let clock = 0;
     const session = await runSignedIn("box", { prompt: "Fix it", schema: {}, model: "m", budgetUsd: 9, minutes: 9,
       tools: [] }, { login, now: () => clock, wait: async () => {
@@ -57,19 +63,26 @@ test("a session whose login is refused in the sandbox waits, then goes on where 
       if (args[5] === "true" && answers[0]) return { code: 0, stdout: Buffer.from(""), stderr: "" };
       const resumed = args.indexOf("--resume");
       asked.push([input, resumed > 0 ? args[resumed + 1] : undefined]);
+      if (args.includes("--json-schema")) {
+        limits.push(Number(args[args.indexOf("factory") + 2]));
+        clock += 120_000;
+      }
       const answer = answers.shift();
       if (!answer) return { code: 125, stdout: Buffer.from(""), stderr: "sandbox not found" };
       return { code: answer.is_error ? 1 : 0, stdout: Buffer.from(`${ended(answer)}\n`), stderr: "" };
     } });
     assert.equal(answers.length, 0);
-    return { session, asked, problems };
+    return { session, asked, problems, limits };
   };
   const word = ["Answer with the word: ok", undefined];
-  const { session, asked, problems } = await go({ ...refused, total_cost_usd: 2 }, refused, { result: "ok" }, done);
+  const { session, asked, problems, limits } = await go({ ...refused, total_cost_usd: 2 }, refused,
+    { result: "ok" }, done);
   assert.deepEqual([session.status, session.answer, session.costUsd, session.waitedMs], ["done", { a: 1 }, 3, 120_000]);
   assert.deepEqual(asked, [["Fix it", undefined], word, word,
     ["You were stopped for a while. Go on where you were, then answer as you were asked.", "s"]]);
   assert.deepEqual(problems, [refused.result, undefined]);
+  // It worked 2 of its 9 minutes before.
+  assert.deepEqual(limits, [9 * 60, 7 * 60]);
   // All that it did is in its log.
   assert.equal(session.log.trim().split("\n").length, 2);
   // One that did nothing yet starts afresh.

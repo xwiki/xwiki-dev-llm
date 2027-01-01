@@ -29,9 +29,9 @@ export function createLogin(runner = run) {
       listeners.add(tell);
       return () => listeners.delete(tell);
     },
-    /** Learns from how a session ended, as readSession() tells it. Another failure says nothing of the login. */
+    /** Learns from how a session ended, as readSession() tells it. Only an answer, or a refusal, says it. */
     heard(session) {
-      if (session.status !== "failed") learn(undefined);
+      if (session.status === "done") learn(undefined);
       else if (isLoginRefused(session)) learn(oneLine(session.detail, 300));
     },
     /** Looks without a session. An account whose plan does not have Claude Code is logged in all the same. */
