@@ -32,8 +32,9 @@ case "$1" in
     cd "$2"
     # The JavaScript packages that these modules are built from.
     [ -z "${5:-}" ] || mvn clean package -B -ntp -Plegacy -DskipTests -Dxwiki.enforcer.skip=true -pl "$5"
+    # Only to look at XWiki: Verify makes the checks of the code, and knows which are red without the fix too.
     mvn clean install -B -ntp -Plegacy -DskipTests -Dxwiki.checkstyle.skip=true -Dxwiki.revapi.skip=true \
-      ${4:+-pl "$4"}
+      -Dxwiki.enforcer.skip=true -Dxwiki.spoon.skip=true ${4:+-pl "$4"}
     mkdir -p "$HOME/built/$3"
     cd "$REPOSITORY"
     # Maven keeps this file beside what it installed itself. Moved away, so that no state gets the build of the other.

@@ -193,7 +193,7 @@ test("a step that fails says which one, and why", async () => {
   await assert.rejects(sites({ version: { stdout: "null object\n" } }).start(), /Not a version of XWiki/);
 });
 
-test("what was built takes the place of what XWiki installed, whatever the type of the extension", async () => {
+test("the extension is built without the checks of the code, and takes the place of what XWiki installed", async () => {
   const home = mkdtempSync(join(tmpdir(), "factory-sites-"));
   try {
     const put = (path, text) => {
@@ -204,14 +204,21 @@ test("what was built takes the place of what XWiki installed, whatever the type 
     const built = (name) => put(`built/after/org/${name}/1.0-SNAPSHOT/${name}-1.0-SNAPSHOT.jar`, "with the fix");
     const installed = (name, type) =>
       `show/after/data/extension/repository/org%3A${name}/1%2E0/org%3A${name}-1%2E0.${type}`;
-    put("env.sh", "");
+    put("env.sh", 'mvn() { echo "$*" >> "$HOME/mvn.txt"; }');
+    put(".m2/repository/empty", "");
     for (const name of ["core", "editor", "other", "absent"]) built(name);
     put("show/after/webapps/xwiki/WEB-INF/lib/core-1.0.jar", "old");
     for (const [name, type] of [["editor", "webjar"], ["editor", "xed"], ["other", "jar"]]) {
       put(installed(name, type), "old");
     }
-    const replace = async () => run("bash", ["-s", "replace", "after"], { env: { HOME: home },
+    const sites = async (...args) => run("bash", ["-s", ...args], { env: { HOME: home, PATH: process.env.PATH },
       input: readFileSync(new URL("../../factory/show/sites.sh", import.meta.url)) });
+    // Verify has made the checks of the code. One that is red on the main branch too must not prevent looking.
+    assert.equal((await sites("build", home, "before", "ui")).code, 0);
+    for (const check of ["checkstyle", "revapi", "enforcer", "spoon"]) {
+      assert.match(read("mvn.txt"), new RegExp(`install .*-Dxwiki\\.${check}\\.skip=true .*-pl ui`));
+    }
+    const replace = async () => sites("replace", "after");
     const { code, stdout } = await replace();
     assert.deepEqual([code, stdout.toString()], [0, "3\n"]);
     assert.deepEqual(["show/after/webapps/xwiki/WEB-INF/lib/core-1.0.jar", installed("editor", "webjar"),
