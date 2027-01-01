@@ -1741,6 +1741,10 @@ await loadTrackers();
       if (boot && boot !== now && !isWriting()) location.reload();
       boot = now;
     });
+    on("boxLogin", ({ problem }) => {
+      $("box-login").hidden = !problem;
+      $("box-login-why").textContent = problem ?? "";
+    });
     on("board", ({ runs, proposes, fixesEasy, loginProblem, restart }) => {
       drawRestart(restart);
       $("login").hidden = !loginProblem;

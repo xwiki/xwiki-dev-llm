@@ -13,6 +13,16 @@
   <div id="spent"></div>
 </header>
 <p id="lost" role="status"></p>
+<section id="box-login" role="alert" hidden>
+  <h2 class="alert">Claude is signed out in the sandboxes</h2>
+  <p id="box-login-why"></p>
+  <p>The work waits, and goes on by itself about a minute after you sign in:</p>
+  <ol>
+    <li>In a terminal, run <code>sbx run --name claude-login claude</code>.</li>
+    <li>Type <code>/login</code> in it, open the link in your browser and confirm.</li>
+    <li>Leave it with <code>/exit</code>, then run <code>sbx rm claude-login</code>.</li>
+  </ol>
+</section>
 <main id="board" hidden>
   <div id="places">
     <a id="to-waiting" href="#waiting">Everything that waits for you</a>

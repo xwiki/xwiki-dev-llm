@@ -516,10 +516,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * resolves to all they found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found,
  * and `update()` looks again. `sites` opens the two XWikis of a run, as createSites() makes it. `specs` makes the specs
  * of what has no issue yet: `read()` resolves to them. `login` tells whether Claude answers on this machine, as
- * createLogin() does. `addressFile` keeps the address for the next time. `log` prints in the terminal.
+ * createLogin() does, and `boxLogin` in the sandboxes. `addressFile` keeps the address for the next time. `log` prints
+ * in the terminal.
  */
 export async function openPages({ single, start, leave, propose, fixEasy, care, report, usual, past, learn, correct,
-  learned, waiting, works, specs, sites, login, restart, addressFile, log = console.log, tell = notify,
+  learned, waiting, works, specs, sites, login, boxLogin, restart, addressFile, log = console.log, tell = notify,
   show = openBrowser } = {}) {
   // The same after a restart: the pages that are open then find the factory again.
   const kept = addressFile ? await readFile(addressFile, "utf8").then(JSON.parse).catch(() => ({})) : {};
@@ -567,6 +568,10 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
     }
     return runs.get(key);
   };
+
+  // Nothing goes on without it, so every page says it.
+  const sendBoxLogin = (client) => send(client, "boxLogin", { problem: boxLogin?.problem() });
+  boxLogin?.follow(() => [...clients.keys()].forEach(sendBoxLogin));
 
   const post = async (name, request, response) => {
     const body = await readBody(request);
@@ -674,6 +679,7 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
       clients.set(response, key);
       request.on("close", () => clients.delete(response));
       send(response, "boot", boot);
+      sendBoxLogin(response);
       if (key === undefined) return send(response, "board", board());
       send(response, "start", runs.get(key).activity());
       return sendState(response, key);
