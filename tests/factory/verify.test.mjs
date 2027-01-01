@@ -6,8 +6,9 @@ import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
   addedTests, browserTestsBeside, buildDependents, checkNewTests, checkWithout, functionalContent, judgeDependents,
-  isFileOf, judgeFunctional, knownCheck, olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix,
-  problemWithNames, raisedRisk, renderingTests, releasedContent, testFiles, verify,
+  isFileOf, judgeFunctional, knownCheck, newFunctionalTests, olderClasses, problemWithBuild,
+  problemWithNewBrowserTests, problemWithFix, problemWithNames, raisedRisk, renderingTests, releasedContent,
+  testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 // What a test misses is kept there.
@@ -146,6 +147,7 @@ test("a red functional test is tried twice, and the second result is told apart"
   let testModules = [];
   let proofTests = WANTED;
   let knownRed;
+  let newTests = [];
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
@@ -162,7 +164,7 @@ test("a red functional test is tried twice, and the second result is told apart"
         stdout: Buffer.from(isBuild ? output : reports.shift()), stderr: "" };
     };
     const options = { modules: ["ui"], proofTests, functionalTests: ANSWER.functionalTests, say: () => {},
-      testModules, knownRed };
+      testModules, newTests, knownRed };
     return { builds, downloads, ...await verify("box", options, runner) };
   };
   const red = '<testcase name="t" classname="a.IT"><failure message="m" type="t"></failure></testcase>';
@@ -183,7 +185,8 @@ test("a red functional test is tried twice, and the second result is told apart"
   output = "[ERROR] Tests run: 2, Failures: 1";
   assert.match((await play(`${own}${red}`)).checks[1], /passes \(1 tests.*These older ones fail .* too: a\.IT#t\.$/);
   assert.match((await play(`${red}${red.replace('"t"', '"u"')}`, red)).problem, /did not run/);
-  assert.match((await play(red, `${own}${red}${red.replace('"t"', '"u"')}`)).problem, /twice\. Tests fail:\na\.IT#u/);
+  const another = await play(red, `${own}${red}${red.replace('"t"', '"u"')}`);
+  assert.match(another.red[0].problem, /twice\. Tests fail:\na\.IT#u/);
   [knownRed, code, output] = [undefined, 0, "log"];
   proofTests = WANTED;
   // The page objects that a fix changes are in no snapshot, and only their own build checks their code.
@@ -228,7 +231,27 @@ test("a red functional test is tried twice, and the second result is told apart"
   const stops = [{ ...bad.red[0], tests: ["a.IT#: NullPointerException"] }];
   assert.match(judgeFunctional(stops, [["a.IT#t: m"]]).problem, /twice/);
   testModules = ["objects"];
+  const touching = await play("", red, red);
+  assert.deepEqual([touching.problem, touching.red[0].touched], [undefined, true]);
+  // The change is also in functional tests: an older failure is not its fault only when it is the same without it.
+  assert.equal(judgeFunctional(touching.red, [["a.IT#t: t m"]]).problem, undefined);
+  const ofSelenium = (session) => [`a.IT#t: Timeout no button\nSession ID: ${session}`];
+  const selenium = [{ ...touching.red[0], tests: ofSelenium(1) }];
+  assert.equal(judgeFunctional(selenium, [ofSelenium(2)]).problem, undefined);
+  for (const without of ["a.IT#t: t other", "a.IT#: Timeout"]) {
+    assert.match(judgeFunctional(touching.red, [[without]]).problem, /twice\. Tests fail/);
+  }
+  // A test that the change adds is its fault, and so is that of the bug, which has to pass.
+  newTests = [{ path: "x-test/x-test-docker/src/test/it/a/IT.java", method: "t" }];
   assert.match((await play("", red, red)).problem, /twice\. Tests fail/);
+  // One of the same name in another class is not it.
+  newTests[0].path = "x-test/x-test-docker/src/test/it/a/OtherIT.java";
+  assert.equal((await play("", red, red)).problem, undefined);
+  newTests = [];
+  proofTests = [{ ...ANSWER.functionalTests[0], class: "org.x.AllIT$NestedBlogCategoriesIT", method: "height" }];
+  assert.match((await play("", red, red)).problem, /twice\. Tests fail/);
+  assert.equal((await play("", `${own}${red}`, `${own}${red}`)).red[0].touched, true);
+  proofTests = WANTED;
   testModules = [];
   // When nothing ran, a second try would be the same.
   output = "[ERROR] No tests were executed!  (Set -DfailIfNoTests=false to ignore this error.)";
@@ -465,6 +488,10 @@ test("the browser tests added or corrected beside that of the bug are found", ()
   const it = change(IT, { added: ["    void height(TestUtils setup)", "    void width(TestUtils setup)"] });
   assert.deepEqual(browserTestsBeside([PAGE, it], [own]),
     { added: [{ class: own.class, method: "width" }], corrected: [{ class: own.class }] });
+  const unit = change("ui/src/test/java/a/B.java", { added: it.added });
+  const page = change("x-test/x-test-pageobjects/src/main/java/a/Page.java", { added: it.added });
+  assert.deepEqual(newFunctionalTests([PROOF, it, unit, page]),
+    [{ path: IT, method: "height" }, { path: IT, method: "width" }]);
   // Another class does not run without the fix.
   const other = { ...it, path: IT.replace("BlogCategoriesIT", "OtherIT") };
   assert.equal(problemWithNewBrowserTests([PAGE, it, { ...other, added: ["    // Fixed"] }], [own]), undefined);

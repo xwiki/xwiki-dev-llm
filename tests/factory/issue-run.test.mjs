@@ -2363,6 +2363,7 @@ test("a test with a browser proves a bug that nothing else can show", async () =
   // Its class runs with the fix too, although the session did not name it.
   const own = { module: DOCKER, select: "AllIT$NestedPostIT" };
   assert.deepEqual(seen.verified[0].functionalTests, [...FIXED.functionalTests, own]);
+  assert.deepEqual(seen.verified[0].newTests, [{ path: NEW_IT[0].path, method: "height" }]);
   assert.deepEqual(saved().stages.fix.result.answer.functionalTests, [...FIXED.functionalTests, own]);
   assert.equal(seen.checked, 1);
 });

@@ -223,6 +223,11 @@ export function raisedRisk({ changes, answer: { tier }, allowed }) {
 export const newBrowserTests = (changes) => changes.filter((change) => isFunctional(change.path)
   && /IT\.java$/.test(change.path) && newMethods(change).length > 0).map(({ path }) => path);
 
+/** The browser tests that a change adds, as `{ path, method }`. Some may be helpers. */
+export const newFunctionalTests = (changes) => changes
+  .filter(({ path }) => isFunctional(path) && /IT\.java$/.test(path))
+  .flatMap((change) => newMethods(change).map((method) => ({ path: change.path, method })));
+
 /** The names of the methods, without a result as those of tests, that a file gets. */
 function newMethods({ added, removed }) {
   const methodsOf = (lines) =>
@@ -396,6 +401,8 @@ const errorsOf = (output) => [...new Set(javaFailures(output)), sourceErrors(out
 const describe = (result) => `${named(result)}: ${result.type} ${result.message}`;
 /** The name of a test in what describe() writes. */
 export const testOf = (text) => text.split(": ")[0];
+/** What describe() writes, without what differs in each run: Selenium adds its session and its driver below. */
+const firstLineOf = (text) => text.split("\n")[0].trim();
 
 /**
  * What is wrong with a build where everything must pass; undefined when nothing is. `mayBeSilent` is true when it can
@@ -590,15 +597,20 @@ function shortName(test, select) {
 
 /**
  * Judges the functional tests that are `red` with the change by what fails `without` it, in the same order. `notRun`
- * are those that nothing can be said of: XWiki did not start without the change, for what may be another reason.
+ * are those that nothing can be said of: XWiki did not start without the change, for what may be another reason. One
+ * is `touched` when the change is also in functional tests: its failures must then be the same without it, first line
+ * of the message included, as a test that was corrected can fail for another reason than before. Anything else is a
+ * problem there, XWiki that did not start included.
  */
 export function judgeFunctional(red, without) {
   const problems = [];
   const checks = [];
   const notRun = [];
-  for (const [i, { select, tests, passed, problem }] of red.entries()) {
+  for (const [i, { select, tests, passed, problem, touched }] of red.entries()) {
     const names = tests.map((one) => shortName(testOf(one), select)).join(", ");
-    if (without[i].some(isSetup)) {
+    const before = without[i].map(firstLineOf);
+    if (touched && !tests.every((one) => before.includes(firstLineOf(one)))) problems.push(problem);
+    else if (!touched && without[i].some(isSetup)) {
       notRun.push(select);
       checks.push(`Functional test ${select}: these fail, and it could not start without the change either: ${names}. `
         + "Nothing tells whether the change is the cause.");
@@ -693,7 +705,8 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * says so. `notRun` are the functional tests that say nothing about the fix, as they could not run here.
  * `dependents`, from dependentsOf(), are built too: with the `modules`, or, when these are built `alone`, at the end,
  * in which case `used` has what buildDependents() says when something is wrong there. `red` are the functional tests
- * that fail and that the change did not touch: whether they are its fault is only known by a run without it. `scripts`
+ * that fail, when none of their failures is in a test of the bug or in one of `newTests`, from
+ * newFunctionalTests(): whether they are its fault is only known by a run without it. `scripts`
  * comes from scriptModules(): its packages are built first. When JavaScript tests fail that are not `knownRed`, to fail
  * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out, as are the
  * quality checks of their modules; `redCheck` is the one that stopped the build of these modules. Without
@@ -701,7 +714,7 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * any unit test is accepted, and told.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say, alone = false,
-  testModules = [], dependents = { first: [], more: 0 }, scripts, knownRed = [],
+  testModules = [], newTests = [], dependents = { first: [], more: 0 }, scripts, knownRed = [],
   mayBeSilent = false }, runner = run) {
   const checks = [];
   const notRun = [];
@@ -798,9 +811,14 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
     }
     if (red) {
       const problem = `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`;
-      const tests = result.reports.filter(failed).map(describe);
-      if (testModules.length > 0 || proof.length > 0 || tests.length === 0) return { problem, log, checks, notRun };
-      unsure.push({ module, select, problem, tests,
+      const ofTest = result.reports.filter(failed);
+      const proven = proof.every((test) =>
+        result.reports.some((one) => one.state === "passed" && isOf(test, one)));
+      const isAdded = (test) => newTests.some(({ path, method }) => path.endsWith(`/${fileNameOf(test)}`)
+        && method === test.method.replace(/\W.*$/, ""));
+      if (!proven || ofTest.length === 0 || ofTest.some(isAdded)) return { problem, log, checks, notRun };
+      unsure.push({ module, select, problem, tests: ofTest.map(describe),
+        touched: testModules.length > 0 || proof.length > 0,
         passed: result.reports.filter(({ state }) => state === "passed").length });
       continue;
     }

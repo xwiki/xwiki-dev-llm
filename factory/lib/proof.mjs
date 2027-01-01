@@ -13,7 +13,8 @@ import { problemWithFiles } from "./reproduce.mjs";
 import { imagesFor } from "./sandbox.mjs";
 import { inScript } from "./script-tests.mjs";
 import {
-  WORKSPACE, addedTests, judgeDependents, judgeFunctional, knownCheck, releasedContent, testFiles, testOf,
+  WORKSPACE, addedTests, judgeDependents, judgeFunctional, knownCheck, newFunctionalTests, releasedContent, testFiles,
+  testOf,
 } from "./verify.mjs";
 
 /** How many of the modules that use the changed ones are built too. */
@@ -137,7 +138,7 @@ export const poms = (folder, changes) => (pom) => existsSync(join(folder, pom))
 
 /**
  * Runs the checks of a change in a clean sandbox, and the tests of the modules that use what it changes. When some of
- * these fail, or functional tests that it did not touch, or JavaScript tests, or a quality check of the modules of
+ * these fail, or functional tests that it did not add, or JavaScript tests, or a quality check of the modules of
  * functional tests, they run without the change too: only a difference is its fault.
  */
 export async function verifyChange({ term, record, config, folder, url, patch, changes, logName, modules: changed,
@@ -153,7 +154,7 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
   const runOnce = (knownRed) => inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
     if (asked.functionalTests.length > 0) await loadImages(clean);
     return outside.verify(clean, { modules, alone, dependents, testModules, scripts,
-      knownRed, ...asked, say: term.step });
+      newTests: newFunctionalTests(changes), knownRed, ...asked, say: term.step });
   }, outside);
   const runChecks = () => pastOlderChecks(runOnce, { record, folder, url, logName, testModules, alone,
     say: (text) => term.step(`Verify: ${text}`), leaveOut: (check) => addKnownRed(record, [check]) }, outside);
@@ -167,7 +168,7 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
     ({ used, red = [], redScripts = [], ...result } = await runChecks());
   }
   if (red.length > 0) {
-    term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");
+    term.step("Verify: older functional tests are red, looking whether they are without it…");
     const without = await redBefore({ record, config, folder, url, red, modules, packages: scripts?.packages,
       logName: logName.replace(".log", "-functional.log"), say: (text) => term.step(`Verify: ${text}`) }, outside);
     const { problem, checks, notRun } = judgeFunctional(red, without);
