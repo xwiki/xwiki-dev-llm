@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { askAlone } from "../../factory/lib/known-issues.mjs";
 import { createLogin } from "../../factory/lib/own-login.mjs";
+import { runSignedIn } from "../../factory/lib/session.mjs";
 
 const LIMITS = { model: "opus", budgetUsd: 1, minutes: 1 };
 const says = (text, code = 0) => async () => ({ code, stdout: Buffer.from(text), stderr: "" });
@@ -36,4 +37,47 @@ test("a login that is missing is seen before any session", async () => {
   assert.equal(await problem(async () => Promise.reject(Object.assign(new Error("No"), { code: "ENOENT" }))),
     "`claude` is missing.");
   assert.equal(await problem(async () => Promise.reject(new Error("It took too long"))), undefined);
+});
+
+test("a session whose login is refused in the sandbox waits, then goes on where it was", async () => {
+  const refused = { is_error: true, result: "Failed to authenticate: OAuth session expired" };
+  const done = { structured_output: { a: 1 }, total_cost_usd: 3 };
+  /** What Claude says, one after the other, to the session and to those who ask for a word. */
+  const go = async (...answers) => {
+    const login = createLogin();
+    const problems = [];
+    login.follow((problem) => problems.push(problem));
+    const asked = [];
+    let clock = 0;
+    const session = await runSignedIn("box", { prompt: "Fix it", schema: {}, model: "m", budgetUsd: 9, minutes: 9,
+      tools: [] }, { login, now: () => clock, wait: async () => {
+      clock += 60_000;
+    }, runner: async (program, args, { input }) => {
+      assert.deepEqual([program, args[2]], ["sbx", "box"]);
+      if (args[5] === "true" && answers[0]) return { code: 0, stdout: Buffer.from(""), stderr: "" };
+      const resumed = args.indexOf("--resume");
+      asked.push([input, resumed > 0 ? args[resumed + 1] : undefined]);
+      const answer = answers.shift();
+      if (!answer) return { code: 125, stdout: Buffer.from(""), stderr: "sandbox not found" };
+      return { code: answer.is_error ? 1 : 0, stdout: Buffer.from(`${ended(answer)}\n`), stderr: "" };
+    } });
+    assert.equal(answers.length, 0);
+    return { session, asked, problems };
+  };
+  const word = ["Answer with the word: ok", undefined];
+  const { session, asked, problems } = await go({ ...refused, total_cost_usd: 2 }, refused, { result: "ok" }, done);
+  assert.deepEqual([session.status, session.answer, session.costUsd, session.waitedMs], ["done", { a: 1 }, 3, 120_000]);
+  assert.deepEqual(asked, [["Fix it", undefined], word, word,
+    ["You were stopped for a while. Go on where you were, then answer as you were asked.", "s"]]);
+  assert.deepEqual(problems, [refused.result, undefined]);
+  // All that it did is in its log.
+  assert.equal(session.log.trim().split("\n").length, 2);
+  // One that did nothing yet starts afresh.
+  const fresh = await go({ ...refused, total_cost_usd: 0 }, { result: "ok" }, done);
+  assert.deepEqual(fresh.asked, [["Fix it", undefined], word, ["Fix it", undefined]]);
+  // Another failure is not waited for.
+  const other = await go({ is_error: true, result: "API Error: 529 Overloaded" });
+  assert.deepEqual([other.session.status, other.session.waitedMs], ["failed", 0]);
+  // The operator stopped the run, which removes its sandbox.
+  await assert.rejects(go({ ...refused, total_cost_usd: 2 }, undefined), /sandbox not found/);
 });

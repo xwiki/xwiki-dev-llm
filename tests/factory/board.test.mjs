@@ -45,10 +45,11 @@ function keep(key, data) {
 }
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
-async function open({ learn, login, told = [], intake, easy, easiest, issues = [], searches = [], remarks,
+async function open({ learn, login, boxLogin, told = [], intake, easy, easiest, issues = [], searches = [], remarks,
   released = [], budgetUsd = 10, limits, more, restart } = {}) {
   const outside = {
-    now: Date.now, root, login, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
+    now: Date.now, root, login, boxLogin, operator: async () => "Op", trackerUser: async () => undefined,
+    canCorrect: () => false,
     canPost: () => true,
     readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
@@ -544,6 +545,20 @@ test("the board says why Claude does not answer on this machine, until it does",
   answer = { result: "ok" };
   await post("login", {});
   assert.equal(login.problem(), undefined);
+});
+
+test("every page says how to sign in again when the sandboxes are signed out", async () => {
+  const told = [];
+  const boxLogin = createLogin();
+  keep("BLOG-1", { stages: {}, halted: true });
+  await open({ boxLogin, told });
+  assert.deepEqual(await first("boxLogin"), {});
+  const onPages = [first("boxLogin", ({ problem }) => problem), first("boxLogin", ({ problem }) => problem, "BLOG-1")];
+  boxLogin.heard({ status: "failed", isError: true, detail: "Failed to authenticate: OAuth session expired" });
+  for (const { problem } of await Promise.all(onPages)) assert.match(problem, /^Failed to authenticate/);
+  assert.deepEqual(told, ["Claude is signed out in the sandboxes, and the work waits for you: see the board"]);
+  boxLogin.heard({ status: "done" });
+  assert.deepEqual(await first("boxLogin"), {});
 });
 
 test("the board follows the pull requests of the conversations, and has Claude read one that changed", async () => {

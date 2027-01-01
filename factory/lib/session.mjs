@@ -1,7 +1,9 @@
 // A stage's Claude session, run headless in its sandbox with the xwiki plugin.
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
 import { describeSession, watcher } from "./live.mjs";
+import { boxLogin, isLoginRefused } from "./own-login.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 
@@ -132,4 +134,35 @@ export async function runSession(name, asked, runner = run) {
   const session = readSession(log, code);
   if (session.status === "failed" && stderr) session.detail += ` ${stderr.slice(0, 500)}`;
   return { ...session, log };
+}
+
+/** How often a session that waits for the login looks whether it works again. A refused login costs nothing. */
+const LOOK_MS = 30_000;
+
+/**
+ * As runSession(), but when the login of the sandboxes is refused, it waits until Claude answers again, then goes on
+ * where the session was: only the operator can sign in, and what was done is not lost. `waitedMs` says how long.
+ */
+export async function runSignedIn(name, asked,
+  { runner = run, login = boxLogin, wait = () => sleep(LOOK_MS), now = Date.now } = {}) {
+  const inside = (program, args, { input, timeout }) =>
+    execIn(name, '. "$HOME/env.sh"; exec "$@"', { args: [program, ...args], input, timeout }, runner);
+  let session = await runSession(name, asked, runner);
+  let { log } = session;
+  let waitedMs = 0;
+  for (;;) {
+    login.heard(session);
+    if (!isLoginRefused(session)) return { ...session, log, waitedMs };
+    const since = now();
+    do {
+      await wait();
+      // It throws once the sandbox is gone, as when the operator stops the run.
+      await execIn(name, "true", { timeout: 60_000 }, runner);
+    } while (await login.again(inside));
+    waitedMs += now() - since;
+    // One that was refused at once has nothing to go on with.
+    session = await runSession(name, session.id && session.costUsd > 0 ? { ...asked, resume: session.id,
+      prompt: "You were stopped for a while. Go on where you were, then answer as you were asked." } : asked, runner);
+    log += session.log;
+  }
 }

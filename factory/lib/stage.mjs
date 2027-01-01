@@ -157,7 +157,8 @@ export async function stageSession(
       { prompt, schema: withWorkedAround(schema), model: limits.model, budgetUsd, minutes,
         tools, resume, quiet });
     const readAt = outside.now();
-    count(readAt - start);
+    // The time that it waited for the login of the operator is not its own.
+    count(readAt - start - (session.waitedMs ?? 0));
     // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
     const totalUsd = Math.max(session.costUsd ?? budgetUsd, spentUsd);
     data.costUsd += totalUsd - spentUsd;

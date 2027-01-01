@@ -671,9 +671,9 @@ export async function openBoard(options = {}, outside = world) {
   await sites.clean();
   await tidyRuns(root, outside.dropCode);
   outside.dropTemplates(root).catch(() => {});
-  const { login } = outside;
+  const { login, boxLogin } = outside;
   const pages = await openPages({ addressFile: join(root, "address.json"), ...options, start, leave, care, waiting,
-    works, specs, sites, login,
+    works, specs, sites, login, boxLogin,
     ...options.restart && { restart: { start: restart.start, cancel: restart.cancel,
       state: () => ({ newer, waits: restart.waits() }) } },
     ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
@@ -698,10 +698,14 @@ export async function openBoard(options = {}, outside = world) {
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });
-  login?.follow((problem, before) => {
-    pages.changed();
-    if (problem && !before) (options.tell ?? notify)("Claude does not answer on this machine: see the board");
-  });
+  // What the board says about it, to an operator who does not look at it.
+  for (const [one, where] of [[login, "Claude does not answer on this machine"],
+    [boxLogin, "Claude is signed out in the sandboxes, and the work waits for you"]]) {
+    one?.follow((problem, before) => {
+      pages.changed();
+      if (problem && !before) (options.tell ?? notify)(`${where}: see the board`);
+    });
+  }
   login?.check();
   for (const key of await keptRuns(root)) {
     const page = pages.open(key);

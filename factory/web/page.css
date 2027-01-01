@@ -158,6 +158,7 @@ ul.ended button { min-height: 32px; padding: 2px 12px; font-size: 14px; flex: no
 .card:is(.waiting, .stopped, .halted) .status { color: var(--warn); }
 .alert { color: var(--warn); }
 #login, #newer { margin-bottom: 24px; }
+#box-login { padding: 24px 24px 8px; }
 .cards + h2 { margin-top: 24px; }
 .card h3 { margin: 0; line-height: 1.35; }
 .card .takes { color: var(--ink); font-weight: 600; }

@@ -30,7 +30,7 @@ import { dependentsOf, hasBrowserTests, isLarge, scriptModules } from "../module
 import { giveNode } from "../node.mjs";
 import { giveDownloads } from "../offline.mjs";
 import { makeMistake } from "../only-tests.mjs";
-import { ownLogin } from "../own-login.mjs";
+import { boxLogin, ownLogin } from "../own-login.mjs";
 import { comparePatches, limitPatch } from "../patches.mjs";
 import { hidePullRequest } from "../policy.mjs";
 import { readPlace, sendPost } from "../prepared.mjs";
@@ -48,7 +48,7 @@ import {
   CHECKOUT, createSandbox, readChanges, removeSandbox, removeSandboxes, sendCommits, sendImages, sendPatch, takePatch,
 } from "../sandbox.mjs";
 import { run, sbx } from "../sbx.mjs";
-import { SECURITY, restoreSession, runSession, saveSession, securityPlugin, sendPlugin } from "../session.mjs";
+import { SECURITY, restoreSession, runSignedIn, saveSession, securityPlugin, sendPlugin } from "../session.mjs";
 import { freeGigabytes } from "../setup.mjs";
 import { giveRecorder, keepBuilt, openSites, sendPictures, startSites, takePictures } from "../show.mjs";
 import { refreshSnapshots, unpublished } from "../snapshots.mjs";
@@ -201,7 +201,7 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
-  now: Date.now, root: factoryRoot(), login: ownLogin, countNewer: () => countNewer(),
+  now: Date.now, root: factoryRoot(), login: ownLogin, boxLogin, countNewer: () => countNewer(),
   freeGigabytes, bringCode: (record, outside) => bringCode(record, outside), dropCode: (folder) => dropCode(folder),
   dropTemplates: (root) => dropTemplates(root),
   readConfig, allowAlways, ...trackers,
@@ -212,7 +212,8 @@ export const world = {
   judgeAnswers, readRemarks, judgeRemarks,
   loadTrackers: () => loadTrackers(factoryRoot()),
   whyNoSecurity: (repository) => whyNoSecurity(repository),
-  takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, removeSandboxes, takePatch,
+  takeRefusals, allowAccess, runSession: (name, asked) => runSignedIn(name, asked), saveSession, restoreSession,
+  removeSandbox, removeSandboxes, takePatch,
   readChanges, sendPatch,
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
   verify, checkUses, dependentsOf, buildDependents,
