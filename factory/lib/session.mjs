@@ -140,6 +140,15 @@ export async function runSession(name, asked, runner = run) {
 const LOOK_MS = 30_000;
 
 /**
+ * Claude erases its tokens once they are refused, and then no longer asks. In a sandbox they are only what `sbx`
+ * replaces with the real ones, and a new sign-in does not write them in those that exist.
+ */
+const GIVE_TOKENS = `
+  file="$HOME/.claude/.credentials.json"
+  given="$(sed -E 's/"accessToken": *""/"accessToken":"sk-ant-oat01-proxy-managed"/
+    s/"refreshToken": *""/"refreshToken":"sk-ant-ort01-proxy-managed"/' "$file")" && printf "%s" "$given" > "$file"`;
+
+/**
  * As runSession(), but when the login of the sandboxes is refused, it waits until Claude answers again, then goes on
  * where the session was: only the operator can sign in, and what was done is not lost. `waitedMs` says how long.
  */
@@ -158,7 +167,7 @@ export async function runSignedIn(name, asked,
     do {
       await wait();
       // It throws once the sandbox is gone, as when the operator stops the run.
-      await execIn(name, "true", { timeout: 60_000 }, runner);
+      await execIn(name, GIVE_TOKENS, { timeout: 60_000 }, runner);
     } while (await login.again(inside));
     waitedMs += now() - since;
     // What it worked before counts in its time cap.
