@@ -54,13 +54,17 @@ test("a session whose login is refused in the sandbox waits, then goes on where 
     login.follow((problem) => problems.push(problem));
     const asked = [];
     const limits = [];
+    let given = true;
     let clock = 0;
     const session = await runSignedIn("box", { prompt: "Fix it", schema: {}, model: "m", budgetUsd: 9, minutes: 9,
       tools: [] }, { login, now: () => clock, wait: async () => {
       clock += 60_000;
     }, runner: async (program, args, { input }) => {
       assert.deepEqual([program, args[2]], ["sbx", "box"]);
-      if (args[5] === "true" && answers[0]) return { code: 0, stdout: Buffer.from(""), stderr: "" };
+      if (/proxy-managed/.test(args[5]) && answers[0]) {
+        given = true;
+        return { code: 0, stdout: Buffer.from(""), stderr: "" };
+      }
       const resumed = args.indexOf("--resume");
       asked.push([input, resumed > 0 ? args[resumed + 1] : undefined]);
       if (args.includes("--json-schema")) {
@@ -69,6 +73,9 @@ test("a session whose login is refused in the sandbox waits, then goes on where 
       }
       const answer = answers.shift();
       if (!answer) return { code: 125, stdout: Buffer.from(""), stderr: "sandbox not found" };
+      // Claude erases its tokens when they are refused.
+      assert.ok(given);
+      given = !answer.is_error;
       return { code: answer.is_error ? 1 : 0, stdout: Buffer.from(`${ended(answer)}\n`), stderr: "" };
     } });
     assert.equal(answers.length, 0);
