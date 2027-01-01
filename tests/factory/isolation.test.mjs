@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkIsolation, readAnswer, readInside } from "../../factory/lib/isolation.mjs";
+import { checkIsolation, isFine, readAnswer, readInside } from "../../factory/lib/isolation.mjs";
 import { REQUIRED_SETTINGS } from "../../factory/lib/policy.mjs";
 
 const line = (exit, status, body = "") => `${exit}\t${status}\t${Buffer.from(body).toString("base64")}`;
@@ -94,4 +94,21 @@ test("one open route, one wrong setting or one token is enough to fail", async (
     assert.equal(result.control, true);
     assert.equal(result.ok, false);
   }
+});
+
+test("a route that gave no answer is asked once more, and one that is open stays open", async () => {
+  const silentFirst = (path, then) => {
+    let asked = 0;
+    const answer = (url) => url.endsWith(path) ? (asked++ ? then : line(28, "000")) : REFUSED;
+    return { answer, asked: () => asked };
+  };
+  const claude = silentFirst("/v1/messages", line(0, 400, "{}"));
+  assert.equal((await checkIsolation("box", fakeSandbox(claude).runner)).ok, true);
+  assert.equal(claude.asked(), 2);
+
+  const profile = silentFirst("/api/oauth/profile", GITHUB);
+  const { ok, findings } = await checkIsolation("box", fakeSandbox(profile).runner);
+  assert.equal(ok, false);
+  assert.deepEqual(findings.filter((finding) => !isFine(finding)).map(({ route, state }) => ({ route, state })),
+    [{ route: "Claude account: profile", state: "open" }]);
 });
