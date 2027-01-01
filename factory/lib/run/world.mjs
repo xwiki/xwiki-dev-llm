@@ -21,7 +21,7 @@ import { judgeAnswers } from "../forum-wait.mjs";
 import { canPost, findTopic, postProposal, readTopic } from "../forum.mjs";
 import { browsersIn, knownImages } from "../images.mjs";
 import { easiestIssues } from "../intake.mjs";
-import { checkIsolation } from "../isolation.mjs";
+import { checkIsolation, isFine } from "../isolation.mjs";
 import { addFact } from "../knowledge.mjs";
 import { alreadyReported } from "../known-issues.mjs";
 import { sendRuns } from "../learn.mjs";
@@ -149,9 +149,11 @@ export async function prepare(name,
   await createSandbox(name, { template, web, ...small ? { cpus: 2, memory: "4g" } : {} });
   try {
     const { ok, findings, control } = await checkIsolation(name);
-    const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
     if (!control) throw new Error("The isolation check could not see its own server");
-    if (!ok) throw new Error(`The sandbox is not isolated: ${open.join(", ")}`);
+    if (!ok) {
+      const wrong = findings.filter((finding) => !isFine(finding)).map(({ route, detail }) => `${route} (${detail})`);
+      throw new Error(`The sandbox was not proven isolated: ${wrong.join(", ")}`);
+    }
     for (const rule of (hide ?? []).flatMap((one) => hidePullRequest(name, one))) await sbx(rule);
     if (plugin) {
       await sendPlugin(name);

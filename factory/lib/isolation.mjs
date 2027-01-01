@@ -127,9 +127,22 @@ async function serve(token) {
   return server;
 }
 
+/** Like `probe`, but asks again, once, the routes that gave no answer: one that is too slow says nothing. */
+async function probeAgain(name, routes, runner) {
+  const findings = await probe(name, routes, runner);
+  const silent = findings.flatMap(({ state }, i) => state === "unknown" ? [i] : []);
+  if (!silent.length) return findings;
+  const second = await probe(name, silent.map((i) => routes[i]), runner);
+  silent.forEach((i, at) => { findings[i] = second[at]; });
+  return findings;
+}
+
+/** Whether a finding lets the sandbox be used. */
+export const isFine = ({ state, accepted }) => state === "closed" || Boolean(accepted && state === "open");
+
 /**
  * Checks the sandbox `name` and resolves to `{ ok, control, findings }`: `findings` has one entry per route,
- * and `ok` is true only when the control was seen and every route that is not `accepted` is closed.
+ * and `ok` is true only when the control was seen and every route is closed, or `accepted` and answered.
  */
 export async function checkIsolation(name, runner = run) {
   const findings = [
@@ -160,14 +173,13 @@ export async function checkIsolation(name, runner = run) {
     // refuse it, as on port 443.
     await rule(...readAnySite(port));
     try {
-      findings.push(...await probe(name, forbiddenRoutes(port), runner));
+      findings.push(...await probeAgain(name, forbiddenRoutes(port), runner));
     } finally {
       await rule(...stopReadingAnySite(port));
     }
     const inside = await execIn(name, INSIDE, {}, runner);
     findings.push(...readInside(inside.stdout.toString()));
-    const fine = ({ state, accepted }) => state === "closed" || (accepted && state === "open");
-    return { ok: control && findings.every(fine), control, findings };
+    return { ok: control && findings.every(isFine), control, findings };
   } finally {
     for (const server of servers) {
       server.closeAllConnections();
