@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { askAlone } from "../../factory/lib/known-issues.mjs";
 import { createLogin } from "../../factory/lib/own-login.mjs";
@@ -44,7 +48,14 @@ test("a login that is missing is seen before any session", async () => {
   assert.equal(await problem(async () => Promise.reject(new Error("It took too long"))), undefined);
 });
 
-test("a session whose login is refused in the sandbox waits, then goes on where it was", async () => {
+test("a session whose login is refused in the sandbox waits, then goes on where it was", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "factory-login-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, ".claude"));
+  const tokens = join(home, ".claude", ".credentials.json");
+  const write = (accessToken, refreshToken, expiresAt) => writeFileSync(tokens,
+    JSON.stringify({ claudeAiOauth: { accessToken, expiresAt, refreshToken, scopes: ["user:inference"] } }));
+  const GIVEN = ["sk-ant-oat01-proxy-managed", "sk-ant-ort01-proxy-managed"];
   const refused = { is_error: true, result: "Failed to authenticate: OAuth session expired" };
   const done = { structured_output: { a: 1 }, total_cost_usd: 3 };
   /** What Claude says, one after the other, to the session and to those who ask for a word. */
@@ -54,7 +65,7 @@ test("a session whose login is refused in the sandbox waits, then goes on where 
     login.follow((problem) => problems.push(problem));
     const asked = [];
     const limits = [];
-    let given = true;
+    write(...GIVEN, 5);
     let clock = 0;
     const session = await runSignedIn("box", { prompt: "Fix it", schema: {}, model: "m", budgetUsd: 9, minutes: 9,
       tools: [] }, { login, now: () => clock, wait: async () => {
@@ -62,7 +73,7 @@ test("a session whose login is refused in the sandbox waits, then goes on where 
     }, runner: async (program, args, { input }) => {
       assert.deepEqual([program, args[2]], ["sbx", "box"]);
       if (/proxy-managed/.test(args[5]) && answers[0]) {
-        given = true;
+        execFileSync("bash", ["-c", args[5]], { env: { ...process.env, HOME: home } });
         return { code: 0, stdout: Buffer.from(""), stderr: "" };
       }
       const resumed = args.indexOf("--resume");
@@ -74,8 +85,9 @@ test("a session whose login is refused in the sandbox waits, then goes on where 
       const answer = answers.shift();
       if (!answer) return { code: 125, stdout: Buffer.from(""), stderr: "sandbox not found" };
       // Claude erases its tokens when they are refused.
-      assert.ok(given);
-      given = !answer.is_error;
+      const { accessToken, refreshToken, scopes } = JSON.parse(readFileSync(tokens, "utf8")).claudeAiOauth;
+      assert.deepEqual([accessToken, refreshToken, scopes], [...GIVEN, ["user:inference"]]);
+      if (answer.is_error) write("", "", 0);
       return { code: answer.is_error ? 1 : 0, stdout: Buffer.from(`${ended(answer)}\n`), stderr: "" };
     } });
     assert.equal(answers.length, 0);

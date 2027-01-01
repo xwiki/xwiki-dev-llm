@@ -144,8 +144,9 @@ const LOOK_MS = 30_000;
  * replaces with the real ones, and a new sign-in does not write them in those that exist.
  */
 const GIVE_TOKENS = `
-  sed -i -E 's/"accessToken": *""/"accessToken":"sk-ant-oat01-proxy-managed"/
-    s/"refreshToken": *""/"refreshToken":"sk-ant-ort01-proxy-managed"/' "$HOME/.claude/.credentials.json"`;
+  file="$HOME/.claude/.credentials.json"
+  given="$(sed -E 's/"accessToken": *""/"accessToken":"sk-ant-oat01-proxy-managed"/
+    s/"refreshToken": *""/"refreshToken":"sk-ant-ort01-proxy-managed"/' "$file")" && printf "%s" "$given" > "$file"`;
 
 /**
  * As runSession(), but when the login of the sandboxes is refused, it waits until Claude answers again, then goes on
