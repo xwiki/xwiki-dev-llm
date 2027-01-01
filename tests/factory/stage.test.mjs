@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { openRecord, withLock } from "../../factory/lib/record.mjs";
@@ -155,6 +155,35 @@ test("what was not checked comes first, with the number of findings still open",
   assert.equal(coverage(unseen, looked).find(({ name }) => name === "Layout").why,
     "The reviewer could not: No browser.");
   assert.deepEqual(coverage({ findings: [] }), []);
+});
+
+test("the checks of the factory take no time from the session, and the limit that stops it is named", async () => {
+  const play = async ({ sessionMs, checkMs, budgetUsd = 9 }) => {
+    let clock = 0;
+    const given = [];
+    const data = { key: "BLOG-1", costUsd: 0, activeMs: 0, stages: { fix: { attempts: 1, refusals: [] } } };
+    const { stopped } = await stageSession({
+      term: { step() {} }, record: { data, save: async () => {}, path: () => devNull },
+      id: "fix", label: "Fix", name: "box", prompt: "Go", tools: [], schema: {},
+      config: { allowedAccess: [], run: { budgetUsd: 99 },
+        stages: { fix: { budgetUsd, minutes: 10, attempts: 3 } } },
+      check: async () => {
+        clock += checkMs;
+        return { problem: "Red" };
+      },
+    }, { now: () => clock, takeRefusals: async () => [],
+      runSession: async (_, { minutes }) => {
+        given.push(minutes);
+        clock += sessionMs;
+        return { status: "done", id: "s", costUsd: given.length, log: "", answer: { outcome: "done" } };
+      } });
+    return { given, stopped, activeMs: data.activeMs };
+  };
+  const long = await play({ sessionMs: 60_000, checkMs: 9 * 60_000 });
+  assert.deepEqual([long.given, long.activeMs], [[10, 9, 8], 30 * 60_000]);
+  assert.match(long.stopped, /^After 3 attempts/);
+  assert.match((await play({ sessionMs: 600_000, checkMs: 0 })).stopped, /its limit: 10 minutes/);
+  assert.match((await play({ sessionMs: 1, checkMs: 0, budgetUsd: 1 })).stopped, /its limit: \$1/);
 });
 
 test("a session that ends early or gives no answer is kept in the record, whatever comes after", async () => {

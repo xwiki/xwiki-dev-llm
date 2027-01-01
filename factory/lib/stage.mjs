@@ -150,7 +150,10 @@ export async function stageSession(
       : { usd: limits.budgetUsd + alreadyUsd, minutes: limits.minutes - spentMs / 60_000 };
     const budgetUsd = Math.min(own.usd, ofRunUsd);
     const { minutes } = own;
-    if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
+    if (budgetUsd <= spentUsd || minutes <= 0) {
+      return { stopped: "Claude was not done with this step when it reached its limit: "
+        + `${minutes <= 0 ? `${limits.minutes} minutes of work` : `$${limits.budgetUsd}`}.` };
+    }
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
     const session = await outside.runSession(name,
@@ -217,7 +220,8 @@ export async function stageSession(
     if (finished) {
       const checkStart = outside.now();
       const checked = await check?.(answer, `${state.attempts}-${round}`);
-      count(outside.now() - checkStart);
+      // The number of attempts limits the checks: they take no time from the session.
+      data.activeMs += outside.now() - checkStart;
       if (checked?.problem) failed(checked.problem);
       await record.save();
       if (checked?.stop) return { stopped: checked.stop, vulnerability: checked.vulnerability };
