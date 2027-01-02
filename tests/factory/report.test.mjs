@@ -48,6 +48,17 @@ test("the time of the operator is that of merged fixes, apart for the usual ones
   assert.deepEqual(more.totals.full, { count: 2, medianMs: 600_000 });
 });
 
+test("a merged fix still counts when its issue was taken up again", async () => {
+  keep("BLOG-1.2026-12-01T00-00-00-000Z", merged({ started: "2026-12-01T00:00:00Z", costUsd: 20, operatorMs: 60_000,
+    look: [], after: { merge: MERGE, failures: ["red"], done: "now" } }));
+  const before = (await build()).totals;
+  keep("BLOG-1", { started: "2026-12-02T00:00:00Z", costUsd: 2, outcome: { state: "refused", reason: "No" } });
+  const { issues, fixes, totals } = await build();
+  assert.deepEqual([totals.merged, totals.failed, totals.usual], [before.merged, before.failed, before.usual]);
+  assert.deepEqual([totals.merged, totals.costUsd, totals.costPerMerged], [1, 22, 22]);
+  assert.deepEqual([issues.map(({ state, costUsd }) => [state, costUsd]), fixes.length], [[["refused", 22]], 1]);
+});
+
 test("the runs that were set aside count with the last one, and only the issues that ended are listed", async () => {
   keep("BLOG-1.2026-12-01T00-00-00-000Z", { started: "2026-12-01T00:00:00Z", answers: [{}],
     stages: { fix: { attempts: 2 } }, review: { asked: [{}] } });

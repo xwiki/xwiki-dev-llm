@@ -190,12 +190,25 @@ function keepingAnswers(term, record, { onAnswer }) {
 const readable = async (key, root) => existsSync(join(root, "runs", key))
   ? openRecord(key, root).catch(() => undefined) : undefined;
 
+/**
+ * Sets the record of `key` aside, without its code: git loses the copies that are in a folder which moves. What cannot
+ * be given back goes with the record.
+ */
+async function putAway(key, record, outside) {
+  const code = record && await outside.dropCode(record.folder).catch(() => undefined);
+  if (code) {
+    record.data.code = code;
+    await record.save();
+  }
+  await archiveRecord(key, outside.root);
+}
+
 /** Sets the run on `key` aside for good. The issue is nobody's again, unless its pull request is there. */
 export async function setAside(key, say, outside = world) {
   await withLock(async () => {
     const record = await readable(key, outside.root);
     if (record && !record.data.publish?.url) await assign({ term: { say }, record, back: true }, outside);
-    await archiveRecord(key, outside.root);
+    await putAway(key, record, outside);
   }, outside.root, join("runs", `${key}.lock`));
 }
 
@@ -212,7 +225,8 @@ export async function runIssue(key, given, { restart = false, restarted, propose
   const end = await withLock(async () => {
     const config = await outer.readConfig();
     await outer.loadTrackers();
-    const kept = (await readable(key, outer.root))?.data ?? {};
+    const previous = await readable(key, outer.root);
+    const kept = previous?.data ?? {};
     const small = agreed ?? kept.small;
     const own = small ?? asked ?? kept.taken;
     const repository = small || own?.noIssue ? own.repository : await outer.findRepository(key, config, outer.root);
@@ -226,7 +240,7 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       .catch(({ message }) => {
         throw new Error(`${before.url} cannot be taken over again. ${message} Take ${key} off the board instead.`);
       }));
-    if (restart) await archiveRecord(key, outer.root);
+    if (restart) await putAway(key, previous, outer);
     const record = await openRecord(key, outer.root);
     const { data } = record;
     if (data.code) await outer.bringCode(record, outer);

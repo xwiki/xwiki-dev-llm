@@ -90,6 +90,16 @@ function lineOf(runs) {
   };
 }
 
+/**
+ * The runs on an issue up to each of its merged fixes, and those after the last one: an issue whose fix is merged can
+ * be taken up again, which does not undo what the first fix was.
+ */
+const byFix = (runs) => runs.reduce((groups, one, i) => {
+  groups.at(-1).push(one);
+  if (one.publish?.ended === "merged" && i < runs.length - 1) groups.push([]);
+  return groups;
+}, [[]]);
+
 function median(numbers) {
   const sorted = [...numbers].sort((one, other) => one - other);
   const middle = Math.floor(sorted.length / 2);
@@ -98,18 +108,22 @@ function median(numbers) {
 
 /**
  * The report: the `issues` that the factory is done with, the last one first, and the `totals` of all of them. What
- * became of a merged fix is read now: `fate` is undefined when it could not be.
+ * became of a merged fix is read now: `fate` is undefined when it could not be. `fixes` are the merged ones, also when
+ * their issue was taken up again since.
  */
 export async function report({ root, now = Date.now, fateOf = readFate }) {
-  const lines = await Promise.all((await readRuns(root)).map(async (runs) => {
-    const line = lineOf(runs);
+  const withFate = async (line) => {
     if (!line.merge) return line;
     const { place, merge, openedAgain, repository = line.url.split("/").slice(3, 5).join("/") } = line;
     const key = place ? undefined : line.key;
     return { ...line, fate: await fateOf({ repository, key, merge, openedAgain }).catch(() => undefined) };
-  }));
+  };
+  const all = await readRuns(root);
+  const each = await Promise.all(all.map((runs) => Promise.all(byFix(runs).map((some) => withFate(lineOf(some))))));
+  // The last one says how the issue went, and the cost is that of all.
+  const lines = all.map((runs, i) => ({ ...lineOf(runs), fate: each[i].at(-1).fate }));
   lines.sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
-  const merged = lines.filter(({ state }) => state === "merged");
+  const merged = each.flat().filter(({ state }) => state === "merged");
   const time = (full) => {
     const times = merged.filter(({ fullReview, operatorMs }) => fullReview === full && operatorMs !== undefined)
       .map(({ operatorMs }) => operatorMs);
@@ -121,6 +135,7 @@ export async function report({ root, now = Date.now, fateOf = readFate }) {
   const cost = (list) => list.reduce((total, { costUsd }) => total + costUsd, 0);
   return {
     issues: lines.filter(({ over }) => over),
+    fixes: merged,
     totals: {
       merged: merged.length,
       lastWeek: merged.filter(({ merge }) => merge && now() - Date.parse(merge.at) < WEEK_MS).length,
@@ -129,7 +144,7 @@ export async function report({ root, now = Date.now, fateOf = readFate }) {
       advised: { count: advised.length, same: advised.filter(({ said, did }) => said === did).length },
       costUsd: cost(lines),
       costPerMerged: merged.length > 0
-        ? cost(lines.filter(({ state }) => state !== "under way")) / merged.length : undefined,
+        ? cost(each.flat().filter(({ state }) => state !== "under way")) / merged.length : undefined,
       failed: merged.filter(({ fate, redAfter }) => redAfter || fate?.reopened || fate?.reverted).length,
       unknown: merged.filter(({ fate }) => !fate).length,
     },

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -29,6 +29,16 @@ test("a lock is held against others, by name, and released at the end", async ()
     assert.equal(await withLock(() => "other", root, join("runs", "BLOG-1.lock")), "other");
   }, root);
   assert.equal(await withLock(() => "free", root), "free");
+});
+
+test("a lock whose process number is now that of another program is not held", async () => {
+  const file = join(root, "lock");
+  writeFileSync(file, String(process.pid));
+  await assert.rejects(withLock(() => {}, root), /under way/);
+  // From before this process started.
+  const before = Date.now() / 1000 - process.uptime() - 3600;
+  utimesSync(file, before, before);
+  assert.equal(await withLock(() => "taken", root), "taken");
 });
 
 test("the lock is held by one at a time, even when many ask at the same moment", async () => {

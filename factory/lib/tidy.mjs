@@ -1,7 +1,7 @@
 // The disk space that the factory takes, and what it gives back: the code of an issue that is over is on GitHub, and is
 // only needed again when someone comments the fix.
 import { existsSync } from "node:fs";
-import { readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { allRuns, finished, writeJson } from "./record.mjs";
@@ -52,13 +52,15 @@ export async function tidyRuns(root, drop = dropCode) {
     const folder = join(root, "runs", name);
     const file = join(folder, "run.json");
     const data = await readFile(file, "utf8").then(JSON.parse).catch(() => undefined);
+    const written = await stat(file).then(({ mtime }) => mtime.toISOString(), () => undefined);
     // A run that is set aside has the date in its name, and never goes on.
     if (!data || !(name.includes(".") || (finished(data) && data.endedAt)) || !existsSync(join(folder, "checkout"))) {
       continue;
     }
     // One that cannot be tidied does not keep the others.
     const code = await drop(folder).catch(() => undefined);
-    if (code) await writeJson(file, { ...data, code });
+    // Without the date of its end, a run has that of its file, which changes here.
+    if (code) await writeJson(file, { ...data, code, endedAt: data.endedAt ?? data.after?.done ?? written });
   }
 }
 

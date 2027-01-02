@@ -2766,9 +2766,18 @@ test("an issue that the factory assigned is nobody's again however its run ends 
   // Taken off the board.
   await play({ sessions: sessions(), answers: ["a", "q"] }).go();
   const gone = play({});
+  // Before its folder moves: git would lose its copies there.
+  const dropped = [];
+  gone.outside.dropCode = async (folder) => {
+    dropped.push([folder, existsSync(folder)]);
+    return { head: "b2" };
+  };
   await setAside(KEY, () => {}, gone.outside);
   assert.deepEqual(gone.seen.assigned, [[]]);
   assert.equal(existsSync(join(root, "runs", KEY)), false);
+  assert.deepEqual(dropped, [[join(root, "runs", KEY), true]]);
+  const [aside] = readdirSync(join(root, "runs")).filter((name) => name.startsWith(`${KEY}.2`));
+  assert.deepEqual(JSON.parse(readFileSync(join(root, "runs", aside, "run.json"), "utf8")).code, { head: "b2" });
 });
 
 test("a JIRA that refuses the assignee does not stop the run", async () => {
