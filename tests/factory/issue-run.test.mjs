@@ -5943,7 +5943,7 @@ test("an answer is not sent to a backport that someone merged meanwhile, and the
   assert.equal(saved().after.followUps[0].state, "merged");
 });
 
-test("the version of a branch that lost the fix is not written again, and stays to do", async () => {
+const lostIts = async (isDone) => {
   const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
   const older = { name: "stable-0.x", commit: "o1", version: "0.9.0", unreleased: [] };
   const { outside, go } = once({ says: ["v"], asks: ["p"], picked: [{}], builds: { "stable-1.x": redAgain() },
@@ -5954,7 +5954,7 @@ test("the version of a branch that lost the fix is not written again, and stays 
     if (!isCorrected && saved().after?.branches?.some(({ verdict }) => verdict?.state === "reverted")) {
       isCorrected = true;
       // The operator does what they are told.
-      fix = fix.filter((one) => one !== "1.9.0");
+      if (isDone) fix = fix.filter((one) => one !== "1.9.0");
     }
     return { files: [], without: [], branches: [MASTER, stable, ...isCorrected ? [older] : []] };
   };
@@ -5964,8 +5964,15 @@ test("the version of a branch that lost the fix is not written again, and stays 
     fix = changes.find(({ field }) => field === "fix")?.to ?? fix;
   };
   await go();
-  assert.deepEqual(fix, ["2.1.0", "0.9.0"]);
-  assert.match(saved().after.notes.join(), /The fix was taken out of stable-1\.x: open BLOG-272 again/);
+  return { fix, notes: saved().after.notes.join() };
+};
+
+test("the version of a branch that lost the fix is not written again, and is to do until it is removed", async () => {
+  assert.deepEqual(await lostIts(true), { fix: ["2.1.0", "0.9.0"], notes: "" });
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const { fix, notes } = await lostIts(false);
+  assert.deepEqual(fix, ["2.1.0", "1.9.0", "0.9.0"]);
+  assert.match(notes, /The fix was taken out of stable-1\.x: open BLOG-272 again, and correct its fix version/);
 });
 
 test("the operator is told when the issue could not be opened again", async () => {

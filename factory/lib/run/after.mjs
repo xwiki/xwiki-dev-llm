@@ -156,8 +156,11 @@ async function closeIssue({ term, record, config }, outside) {
       : all;
     // A person can have closed it before the factory.
     const isClosed = found.now.resolution.length > 0;
+    // Done once the issue no longer has the version.
+    const left = (after.left ?? []).filter(({ version }) => !version || found.now.fix.includes(version))
+      .map(({ note }) => note);
     if (changes.length === 0) {
-      after.notes = [...after.left ?? [], ...notes];
+      after.notes = [...left, ...notes];
       after.closed ||= isClosed;
       return true;
     }
@@ -177,7 +180,7 @@ async function closeIssue({ term, record, config }, outside) {
       }
       after.updated = [...after.updated ?? [], ...chosen.map(({ text }) => text)];
       after.closed ||= isClosed || chosen.some(({ field }) => field === "resolution");
-      after.notes = [...after.left ?? [], ...notes, ...changes.filter((change) => !chosen.includes(change))
+      after.notes = [...left, ...notes, ...changes.filter((change) => !chosen.includes(change))
         .map(({ text }) => `Not done by the factory: ${text}`)];
       return true;
     } catch (error) {
@@ -330,11 +333,12 @@ function keepMerged({ data, of }, merged) {
     after.corrected = { ...after.corrected, [of.branch]: [...after.corrected?.[of.branch] ?? [], of.before]
       .filter(Boolean) };
   } else if (of.kind === "revert") {
-    after.branches.find(({ name }) => name === of.branch).verdict = { state: "reverted" };
+    const branch = after.branches.find(({ name }) => name === of.branch);
+    branch.verdict = { state: "reverted" };
     const note = `The fix was taken out of ${of.branch}: open ${data.key} again, and correct its fix version.`;
     after.notes = [...after.notes ?? [], note];
     // It is still to do when the issue is updated for another branch.
-    after.left = [...after.left ?? [], note];
+    after.left = [...after.left ?? [], { note, version: branch.release }];
   }
 }
 
