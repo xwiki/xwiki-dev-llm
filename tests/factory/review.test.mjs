@@ -290,6 +290,11 @@ test("the viewer runs on the copy, and its failure is told", async () => {
   const comments = await showDiff(folder, { fresh: true, say: (text) => said.push(text), program });
   assert.equal(comments, `X:L1\n${folder} . --clean`);
   assert.match(said[0], /http:\/\/localhost:4966/);
+  // The operator stops the run while the viewer starts: it ends, and nothing else does.
+  writeFileSync(program, 'console.log("started on http://localhost:1"); setInterval(() => {}, 1000);');
+  await assert.rejects(showDiff(folder, { program, say: () => {
+    throw new Error("You stopped it.");
+  } }), /You stopped it/);
   writeFileSync(program, 'console.error("no port"); process.exit(1);');
   await assert.rejects(showDiff(folder, { say: () => {}, program }), /no port/);
 });

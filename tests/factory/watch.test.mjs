@@ -192,10 +192,14 @@ test("the operator merges what they approved, with the message they read and who
   assert.deepEqual(outside.seen.merged, [{ repository: "x/y", number: 3, commit: "a1", title: "T (#3)",
     body: "* Why\n\nCo-authored-by: Ann <a@x.org>" }]);
   assert.equal(watchOf(await work(), limits, now).state, "merged");
+  assert.equal(watchOf(await work(), limits, now).goesOn, false);
   // It is over: GitHub is asked nothing more.
   const { reads } = outside.seen;
   await look(outside);
   assert.equal(outside.seen.reads, reads);
+  now += MINUTE;
+  await sayInWork(root, { id: PULL, words: "It broke the build: tell its author" }, now);
+  assert.equal(watchOf(await work(), limits, now).goesOn, true);
 });
 
 test("a merge that GitHub refuses says why, and one that worked all the same is one", async () => {

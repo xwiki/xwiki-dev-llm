@@ -7,6 +7,8 @@ import { afterEach, beforeEach, test } from "node:test";
 import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
 import { openPage, openPages, steps } from "../../factory/lib/page.mjs";
+import { inTurn } from "../../factory/lib/queue.mjs";
+import { atWork } from "../../factory/lib/run/common.mjs";
 import { mentions, shortly } from "../../factory/web/board.js";
 
 let term;
@@ -343,6 +345,39 @@ test("the factory keeps its address after a restart, unless something else took 
   assert.equal(statSync(addressFile).mode & 0o077, 0);
   writeFileSync(addressFile, "{");
   await (await start()).close();
+});
+
+test("a run that waits for its turn in the middle of a stage is told from one that did not start", async () => {
+  const pages = await openPages({ log: () => {}, tell: async () => {}, show: async () => {}, start: async () => {} });
+  const { term } = pages.open("BLOG-1");
+  const now = () => pages.all().map(({ status, begun }) => [status, Boolean(begun)])[0];
+  const where = mkdtempSync(join(tmpdir(), "factory-page-turn-"));
+  const outside = { root: where, freeGigabytes: async () => 100 };
+  const record = { data: { key: "BLOG-1", title: "T" }, save: async () => {} };
+  let end;
+  const work = () => inTurn(where, "fix", () => new Promise((resolve) => {
+    end = resolve;
+  }));
+  work();
+  const seen = [];
+  term.pause = async () => {
+    seen.push(now());
+    end();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  const next = () => atWork(async () => {
+    await term.aside(async () => {
+      // Another one takes the turn while this one asks.
+      work();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }, () => false);
+    return {};
+  }, { term, record, label: "Fix", turn: "fix", builds: true }, outside);
+  while (!end) await new Promise((resolve) => setTimeout(resolve, 5));
+  await next();
+  assert.deepEqual([seen[0], seen.at(-1)], [["queued", false], ["queued", true]]);
+  await pages.close();
+  rmSync(where, { recursive: true, force: true });
 });
 
 test("a card says where its issue is in a few words", () => {

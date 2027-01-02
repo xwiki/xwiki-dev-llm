@@ -139,8 +139,14 @@ export async function showDiff(folder, { fresh, findings = [], say, root = facto
         const [, url] = /started on (http:\S+)/.exec(output) ?? [];
         if (url && !told) {
           told = true;
-          say(`The fix is open in your browser: ${url}\n`
-            + "Comment on its lines, then close the page. Ctrl+C in the terminal does the same.");
+          try {
+            say(`The fix is open in your browser: ${url}\n`
+              + "Comment on its lines, then close the page. Ctrl+C in the terminal does the same.");
+          } catch (error) {
+            // The operator stopped the run meanwhile.
+            child.kill();
+            reject(error);
+          }
         }
       });
       child.stderr.setEncoding("utf8").on("data", (chunk) => {

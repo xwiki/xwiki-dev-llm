@@ -171,6 +171,8 @@ export function summary(data, { question, ended, phase, offer, put }) {
     if (put || data.halted) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = isHeld(data.forum, Date.now()) ? "forum" : "watching";
+  // In the middle of a stage, which a stop of the factory would lose.
+  const begun = status === "queued" && phase.begun;
   // Another question can be asked there: access to a site, or whether to post something.
   const reviews = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
   // Not when Claude has something for its operator, who did not answer yet.
@@ -186,7 +188,7 @@ export function summary(data, { question, ended, phase, offer, put }) {
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome,
     url: publish?.url ?? (status === "done" ? undefined : sourceOf(data)),
-    column: COLUMNS[at?.id] ?? "pull", status, text, halted, goOn, held: held?.title,
+    column: COLUMNS[at?.id] ?? "pull", status, ...begun && { begun }, text, halted, goOn, held: held?.title,
     needed: status === "waiting" || (status === "stopped" && !data.respond?.stopped),
     reason, closed: outcome?.closed, unseen: isUnseen(data),
     endedAt: data.endedAt,
@@ -467,10 +469,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       field: (label, text) => note("field", text, label),
       item: (text) => note("item", text),
       block: (text) => note("text", text),
-      step(text, { queued = false } = {}) {
+      step(text, { queued = false, begun = false } = {}) {
         goesOn();
         const last = text.split("\n").at(-1);
-        phase = { text: plain(last), since: Date.now(), queued };
+        phase = { text: plain(last), since: Date.now(), queued, begun };
         notes = [];
         log(last);
         add({ kind: "phase", text: last });

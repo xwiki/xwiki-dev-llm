@@ -239,8 +239,10 @@ async function solveFirst({ term, record, config, issue }, outside) {
   const { data } = record;
   const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const known = talk.created?.length ?? 0;
-  const { issues: others, edited } = talk;
-  talk.issues = [issue, ...others];
+  const { edited } = talk;
+  // The factory can have stopped while it asked about this one.
+  const others = talk.issues.filter(({ first }) => !first);
+  talk.issues = [{ ...issue, first: true }, ...others];
   await createProposed({ term, record, config, back: "decide later" }, outside);
   const created = talk.created?.[known];
   // The operator's text is there again the next time.
@@ -508,7 +510,11 @@ export async function watch({ term, record, config }, outside) {
       const conflict = conflicts ? [conflictItem({ id, base })] : [];
       if (news.red.length + news.comments.length + conflict.length > 0) {
         await show("Watching the pull request: reading what is new there…");
-        const red = await Promise.all(news.red.map(async (check) =>
+        // Without it, a comment that the operator already answered would get a second answer: it is read again later.
+        const me = news.comments.length > 0 && await outside.readAccount().catch(({ message }) => show(
+          `Watching the pull request: GitHub does not say who you are, trying again… (${oneLine(message)})`,
+          undefined, "unread"));
+        const red = me !== undefined && await Promise.all(news.red.map(async (check) =>
           ({ ...check, explained: await outside.explainCheck(check, base) }))).catch(async ({ message }) => {
           unread += 1;
           if (unread < MAX_UNREAD) {
@@ -519,7 +525,8 @@ export async function watch({ term, record, config }, outside) {
           return news.red.map((check) => ({ ...check, explained: { tests: [], everywhere: false, summary } }));
         });
         if (red) {
-          state.items = toItems({ red, comments: news.comments, conflict });
+          const comments = news.comments.map((one) => ({ ...one, ...one.author === me && { yours: true } }));
+          state.items = toItems({ red, comments, conflict });
           await record.save();
           return undefined;
         }

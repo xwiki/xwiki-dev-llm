@@ -306,7 +306,7 @@ export async function atWork(action, { term, record, label, turn, builds }, outs
   }, { root: outside.root, stage: turn, reads: !builds, wait: async (ready) => {
     if (!told) {
       told = true;
-      term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
+      term.step(`${label}: waiting for its turn, after another issue…`, { queued: true, begun: isStarted });
       if (!data.title) {
         // Triage tells what is wrong with an issue that cannot be read.
         data.title = await outside.readIssue(data.key).then((issue) => issue?.title, () => undefined);

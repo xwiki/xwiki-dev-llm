@@ -37,9 +37,13 @@ async function save(root, work) {
   await writeJson(file, work);
 }
 /** Runs `action` with the work on `id`, then keeps what it changed. Another one at the same time fails with BUSY. */
-const withWork = (root, id, action) => withLock(async () => {
+const withWork = (root, id, action, shown) => withLock(async () => {
   const work = await readOne(pathIn(root, id));
   if (!work) throw new Error("There is no work on this.");
+  // A page left open can show an older answer: its texts, and the commits that were read for it.
+  if (shown !== undefined && shown !== work.rounds.length) {
+    throw new Error("Nothing was done: something came since what you read here. Read it below first.");
+  }
   try {
     return await action(work);
   } finally {
@@ -80,7 +84,7 @@ export async function readWorks(root) {
  * Keeps what the operator says about `id`, and the `texts` as they left them, each a `{ number, text }`. The first
  * time, `entry` is what the page shows of it.
  */
-export async function sayInWork(root, { id, words, texts = [], entry }, now) {
+export async function sayInWork(root, { id, words, texts = [], entry, shown }, now) {
   const said = String(words ?? "").trim();
   if (!said) throw new Error("Say first what you want.");
   const at = new Date(now).toISOString();
@@ -103,7 +107,7 @@ export async function sayInWork(root, { id, words, texts = [], entry }, now) {
     }
     work.at = at;
     work.rounds.push({ said, at });
-  });
+  }, shown);
 }
 
 /** What is wrong with the texts of an answer about `entries`; undefined when each can be posted where it says. */
@@ -315,7 +319,7 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
  * comments on a pull request go out as one review, so that its author is told once. With `approve`, that review also
  * approves the pull request, as approveFromWork() does. Each one is kept at once.
  */
-export const postFromWork = (root, { id, texts, approve }, outside) => withWork(root, id, async (work) => {
+export const postFromWork = (root, { id, texts, approve, shown }, outside) => withWork(root, id, async (work) => {
   const { answer } = work.rounds.at(-1);
   if (!answer) throw new Error("Claude did not answer yet.");
   const chosen = texts.map(({ number, text }) => {
@@ -367,7 +371,7 @@ export const postFromWork = (root, { id, texts, approve }, outside) => withWork(
       await send([one], () => outside.postText(entry, one));
     }
   }
-});
+}, shown);
 
 /** The change of the code that is to be sent, as a patch, for the work on `id`. */
 export const readOwn = (root, id) => readFile(pathIn(root, id)(OWN), "utf8").catch(() => "");
@@ -381,7 +385,7 @@ export async function readDescribed(root, id, number) {
 }
 
 /** Sends the change of the code to the branch of the pull request of `id`, once the operator says so. */
-export const sendFromWork = (root, { id }, outside) => withWork(root, id, async (work) => {
+export const sendFromWork = (root, { id, shown }, outside) => withWork(root, id, async (work) => {
   if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");
   const { code } = work;
   if (!code || code.sent) throw new Error("There is no change to send.");
@@ -399,7 +403,7 @@ export const sendFromWork = (root, { id }, outside) => withWork(root, id, async 
   } finally {
     await rm(checkout, { recursive: true, force: true });
   }
-});
+}, shown);
 
 const readEntries = (root, id) => readFile(pathIn(root, id)("entries.json"), "utf8").then(JSON.parse, () => []);
 /** The commits of `pull` that the operator can know of: the last one that Claude read, and what they sent. */
@@ -435,7 +439,8 @@ async function readToApprove(root, work, outside) {
 }
 
 /** Approves the pull request of `id` on GitHub, once the operator says so, and only as they could read it. */
-export const approveFromWork = (root, { id }, outside) => postFromWork(root, { id, texts: [], approve: true }, outside);
+export const approveFromWork = (root, { id, shown }, outside) =>
+  postFromWork(root, { id, texts: [], approve: true, shown }, outside);
 
 /** Whether the pull request of `work` is followed. What is private has its own way to be merged. */
 const isFollowed = (work) => work.id.startsWith("gh:") && !isSecret(work);
@@ -459,7 +464,8 @@ export async function followWorks(root, { everyMinutes, rounds: most }, isBusy, 
     // One that stopped reads it all when it goes on.
     const found = pull.state === "open" && !isClaudesTurn(work) ? newsOf(work, pull, read) : undefined;
     const news = found && { ...found, since: before?.key === found.key ? before.since : now };
-    work.watch = { at: new Date(now).toISOString(), pull, news, declined };
+    const at = new Date(now).toISOString();
+    work.watch = { at, pull, news, declined, over: pull.state === "open" ? undefined : work.watch?.over ?? at };
     if (!news || !leftOf(work).settled) return undefined;
     // Anyone can write there: it must not cost without end.
     const asked = work.rounds.length - 1 - work.rounds.findLastIndex(({ by }) => !by);
@@ -475,15 +481,15 @@ export async function followWorks(root, { everyMinutes, rounds: most }, isBusy, 
 }
 
 /** Leaves what is left about `id` as it is, and goes on following its pull request. */
-export const waitInWork = (root, { id }, outside) => withWork(root, id, (work) => {
+export const waitInWork = (root, { id, shown }, outside) => withWork(root, id, (work) => {
   if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");
   work.seen = work.rounds.length;
   work.at = new Date(outside.now()).toISOString();
   if (work.watch) work.watch.declined = work.watch.pull.head;
-});
+}, shown);
 
 /** Merges the pull request of `id` as one commit with this message, once the operator says so. */
-export const mergeFromWork = (root, { id, title, body }, outside) => withWork(root, id, async (work) => {
+export const mergeFromWork = (root, { id, title, body, shown }, outside) => withWork(root, id, async (work) => {
   if (!isFollowed(work)) throw new Error("It is not merged from here.");
   const subject = oneLine(String(title ?? ""));
   if (!subject) throw new Error("Not merged: the commit has no title.");
@@ -502,9 +508,9 @@ export const mergeFromWork = (root, { id, title, body }, outside) => withWork(ro
     if ((await look().catch(() => undefined))?.state !== "merged") throw new Error(`Not merged. ${error.message}`);
   }
   const at = new Date(outside.now()).toISOString();
-  work.watch = { at, pull: { ...pull, state: "merged" } };
+  work.watch = { at, pull: { ...pull, state: "merged" }, over: at };
   work.at = at;
-});
+}, shown);
 
 /** Ends the work on `id`: the next time starts anew. */
 export const endWork = (root, { id }) => withWork(root, id, (work) => {

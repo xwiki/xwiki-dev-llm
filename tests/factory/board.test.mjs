@@ -47,6 +47,8 @@ function keep(key, data) {
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
 async function open({ learn, login, boxLogin, told = [], intake, easy, easiest, issues = [], searches = [], remarks,
   released = [], budgetUsd = 10, limits, more, restart } = {}) {
+  // Of this test: what goes on after its end must not give a session to the next one.
+  const mine = sessions;
   const outside = {
     now: Date.now, root, login, boxLogin, operator: async () => "Op", trackerUser: async () => undefined,
     canCorrect: () => false,
@@ -80,7 +82,7 @@ async function open({ learn, login, boxLogin, told = [], intake, easy, easiest, 
     dropCode: async () => {}, dropTemplates: async () => {},
     removeSandbox: async () => {}, removeSandboxes: async () => {},
     runSession: () => new Promise((resolve, reject) => {
-      sessions.push(() => reject(new Error("The session broke in /Users/me")));
+      mine.push(() => reject(new Error("The session broke in /Users/me")));
     }),
     ...more,
   };
@@ -175,6 +177,25 @@ test("a run leaves the board while it asks something, and its files are kept", a
   await post("leave", { run: "BLOG-1", drop: true });
   await board("");
   assert.equal(readdirSync(join(root, "runs")).filter((name) => name.startsWith("BLOG-1.")).length, 1);
+});
+
+test("the factory goes on when it cannot look at its own work", async () => {
+  const why = "It changes something that the issue does not ask for.";
+  keep("BLOG-1", { halted: true });
+  keep("BLOG-2", { started: "2099-01-01T10:00:00Z", reasons: [why], spared: [why], look: [],
+    outcome: { state: "accepted" }, review: { asked: ["No"] },
+    publish: { url: "https://github.com/x/y/pull/1", ended: "merged" }, after: { done: "now",
+      merge: { commit: "abc", base: "master", at: "2026-12-24T15:16:07Z" }, failures: [] } });
+  writeFileSync(join(root, "usual.json"), JSON.stringify({ beyond: "2026-12-24T10:00:00Z" }));
+  // It cannot write there.
+  mkdirSync(join(root, "usual.json.new"));
+  const told = [];
+  await open({ told, easy: {}, more: { readFate: async () => ({ reopened: false, reverted: false }) } });
+  await board("BLOG-1 later, BLOG-2 done");
+  await post("leave", { run: "BLOG-1", drop: true });
+  for (let i = 0; told.length === 0 && i < 300; i += 1) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.match(told.join(), /^The factory could not look at its own work: EISDIR/);
+  await board("BLOG-2 done");
 });
 
 test("issues are started from the page, and work one after the other", async () => {

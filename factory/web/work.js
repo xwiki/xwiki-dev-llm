@@ -56,8 +56,11 @@ function placeOf({ on, to, path, line, description }) {
  * Draws the page in `root`. `ask(name, body)` sends what the operator wants, `begin(key)` makes the button that has the
  * factory fix an issue, `render(markdown)` the nodes of a text, and `diff(file)` those of a patch.
  */
-export function drawWork(root, data, { el, render, ask, begin, diff }) {
+export function drawWork(root, data, { el, render, ask: tell, begin, diff }) {
   const { id, entry, work, approve, thinking, doing, problem, watch, settled } = data;
+  // With the answer that the operator reads: another one can come while this page is open.
+  const ask = (name, body) => tell(name, { ...body,
+    ...name.startsWith("work-") && { shown: work?.rounds.length } });
   // Drawn again while Claude works: what the operator opened, chose or wrote stays.
   const nodes = (selector) => [...root.querySelectorAll(selector)];
   const written = new Map(nodes("textarea").map((node) => [node.id, node.value]));
