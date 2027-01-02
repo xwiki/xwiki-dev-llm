@@ -647,6 +647,22 @@ test("what the operator asks about what waits is told apart: at work, in the que
     ["queued", undefined, 1]]);
 });
 
+test("a page left open is told when Claude ends its work on an idea", async () => {
+  let end;
+  await open({ limits: { waiting: {}, spec: {} }, more: { now: () => 1000, listRepositories: async () => [],
+    findTarget: async (repository) => ({ repository }), checkout: () => new Promise((resolve, reject) => {
+      end = reject;
+    }) } });
+  await post("spec-start", { where: "x/application-blog", idea: "An idea" });
+  while (!end) await new Promise((resolve) => setTimeout(resolve, 10));
+  const { news } = await first("board");
+  const told = first("board", (board) => board.news > news);
+  end(new Error("No network"));
+  assert.ok(await told);
+  const { specs: [{ thinking }] } = await (await fetch(`${pages.url}specs`)).json();
+  assert.equal(thinking, false);
+});
+
 test("a topic that becomes an idea has one card, and what is private never does", async () => {
   const at = "2026-12-30T10:00:00Z";
   await open({ limits: { waiting: {}, work: {}, spec: {} }, more: { now: () => Date.parse(at),
