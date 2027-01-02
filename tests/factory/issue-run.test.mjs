@@ -4431,6 +4431,7 @@ test("the session that answers knows which comments the operator wrote", async (
   };
   assert.equal(await go(), 0);
   assert.deepEqual([asked, seen.judged.length, seen.replies], [2, 1, []]);
+  assert.ok(seen.said.some((text) => /GitHub does not say who you are, trying again… \(no network\)/.test(text)));
   const items = seen.judged[0].split(/^(?= *\{$)/m).filter((one) => one.includes('"author"'));
   assert.deepEqual(items.map((one) => [/"author": "(\w+)"/.exec(one)[1], one.includes('"yours": true')]),
     [["bob", false], ["ann", true]]);

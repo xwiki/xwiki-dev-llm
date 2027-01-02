@@ -510,7 +510,11 @@ export async function watch({ term, record, config }, outside) {
       const conflict = conflicts ? [conflictItem({ id, base })] : [];
       if (news.red.length + news.comments.length + conflict.length > 0) {
         await show("Watching the pull request: reading what is new there…");
-        const red = await Promise.all(news.red.map(async (check) =>
+        // Without it, a comment that the operator already answered would get a second answer: it is read again later.
+        const me = news.comments.length > 0 && await outside.readAccount().catch(({ message }) => show(
+          `Watching the pull request: GitHub does not say who you are, trying again… (${oneLine(message)})`,
+          undefined, "unread"));
+        const red = me !== undefined && await Promise.all(news.red.map(async (check) =>
           ({ ...check, explained: await outside.explainCheck(check, base) }))).catch(async ({ message }) => {
           unread += 1;
           if (unread < MAX_UNREAD) {
@@ -520,9 +524,7 @@ export async function watch({ term, record, config }, outside) {
           const summary = `The build could not be read: ${oneLine(message)}`;
           return news.red.map((check) => ({ ...check, explained: { tests: [], everywhere: false, summary } }));
         });
-        // Without it, a comment that the operator already answered would get a second answer: it is read again later.
-        const me = news.comments.length === 0 ? "" : await outside.readAccount().catch(() => undefined);
-        if (red && me !== undefined) {
+        if (red) {
           const comments = news.comments.map((one) => ({ ...one, ...one.author === me && { yours: true } }));
           state.items = toItems({ red, comments, conflict });
           await record.save();
