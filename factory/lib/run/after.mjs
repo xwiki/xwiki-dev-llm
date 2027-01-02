@@ -38,19 +38,23 @@ import {
   endComments, hearComments, keepSince, problemWithReplies, sendAnswer, toAnswer, whyRead,
 } from "./follow-comments.mjs";
 
+/** The branches that still have the fix: it was taken out of the others again. */
+const withTheFix = ({ branches }) => branches.filter(({ verdict }) => verdict?.state !== "reverted");
+
 /** The Close stage: a session that applies the rules of the knowledge base to facts read by a script. */
 async function closing({ term, record, config }, outside) {
   const { data } = record;
   const { after } = data;
+  const landing = { ...after, branches: withTheFix(after) };
   const folder = record.path("checkout");
   const url = await outside.checkout(data.repository, folder);
-  const others = after.branches.flatMap(({ unreleased }) => unreleased);
+  const others = landing.branches.flatMap(({ unreleased }) => unreleased);
   const { others: types, ...issue } = await outside.readClosing(data.key, others);
   const me = await outside.trackerUser(data.key);
   const { change, effect, affects } = toldOf(data);
   const prompt = await closePrompt({ key: data.key, title: data.title, issue: issue.now, operator: me,
     project: { versions: issue.versions.slice(-30), released: issue.released.slice(-30), components: issue.components },
-    branches: after.branches.map(({ name, version, unreleased }) => ({ name,
+    branches: landing.branches.map(({ name, version, unreleased }) => ({ name,
       pomVersion: version && `${version}-SNAPSHOT`,
       unreleased: unreleased.map((key) => ({ key, ...types[key] })) })),
     withoutTheFix: after.without ?? [],
@@ -61,7 +65,7 @@ async function closing({ term, record, config }, outside) {
   return inSandbox(name, { record, config, folder, url, small: true }, () => stageSession({
     term, record, config, id: "close", label: "Close", name, prompt, schema: CLOSE_ANSWER, tools: READ_TOOLS,
     check: (answer) => {
-      const problem = problemWithClosing(answer, { ...issue, me }, after);
+      const problem = problemWithClosing(answer, { ...issue, me }, landing);
       return problem && { problem };
     },
   }, outside), outside);
@@ -129,6 +133,8 @@ async function askVersion({ term, data, branch, proposed }, outside) {
 async function closeIssue({ term, record, config }, outside) {
   const { data } = record;
   const { after } = data;
+  const branches = withTheFix(after);
+  if (branches.length === 0) return true;
   if (!await finishStage({ term, record, config, id: "close", label: "Close", run: closing }, outside)) return false;
   const { answer } = data.stages.close.result;
   const followUps = after.followUps ??= [];
@@ -136,7 +142,7 @@ async function closeIssue({ term, record, config }, outside) {
     if (followUps.some((of) => of.kind === "backport" && of.branch === branch)) continue;
     followUps.push({ number: followUps.length + 1, kind: "backport", state: "todo", branch, why });
   }
-  for (const branch of after.branches.filter(({ release }) => release === undefined)) {
+  for (const branch of branches.filter(({ release }) => release === undefined)) {
     branch.release = await askVersion({ term, data, branch,
       proposed: answer.branches.find(({ name }) => name === branch.name) }, outside);
     if (branch.release === undefined) return false;
@@ -145,13 +151,16 @@ async function closeIssue({ term, record, config }, outside) {
   let problem;
   for (;;) {
     const found = await outside.readClosing(data.key);
-    const { changes: all, notes } = fieldsToClose(found, { landing: after, ...answer });
+    const { changes: all, notes } = fieldsToClose(found, { landing: { branches }, ...answer });
     const changes = data.secret && !data.secret.restricted ? all.filter(({ field }) => TELLS_NOTHING.includes(field))
       : all;
     // A person can have closed it before the factory.
     const isClosed = found.now.resolution.length > 0;
+    // Done once the issue no longer has the version.
+    const left = (after.left ?? []).filter(({ version }) => !version || found.now.fix.includes(version))
+      .map(({ note }) => note);
     if (changes.length === 0) {
-      after.notes = notes;
+      after.notes = [...left, ...notes];
       after.closed ||= isClosed;
       return true;
     }
@@ -171,7 +180,7 @@ async function closeIssue({ term, record, config }, outside) {
       }
       after.updated = [...after.updated ?? [], ...chosen.map(({ text }) => text)];
       after.closed ||= isClosed || chosen.some(({ field }) => field === "resolution");
-      after.notes = [...notes, ...changes.filter((change) => !chosen.includes(change))
+      after.notes = [...left, ...notes, ...changes.filter((change) => !chosen.includes(change))
         .map(({ text }) => `Not done by the factory: ${text}`)];
       return true;
     } catch (error) {
@@ -324,9 +333,12 @@ function keepMerged({ data, of }, merged) {
     after.corrected = { ...after.corrected, [of.branch]: [...after.corrected?.[of.branch] ?? [], of.before]
       .filter(Boolean) };
   } else if (of.kind === "revert") {
-    after.branches.find(({ name }) => name === of.branch).verdict = { state: "reverted" };
-    after.notes = [...after.notes ?? [], `The fix was taken out of ${of.branch}: open ${data.key} again, and `
-      + "correct its fix version."];
+    const branch = after.branches.find(({ name }) => name === of.branch);
+    branch.verdict = { state: "reverted" };
+    const note = `The fix was taken out of ${of.branch}: open ${data.key} again, and correct its fix version.`;
+    after.notes = [...after.notes ?? [], note];
+    // It is still to do when the issue is updated for another branch.
+    after.left = [...after.left ?? [], { note, version: branch.release }];
   }
 }
 
@@ -532,8 +544,10 @@ async function openAgain({ term, record, comment }, outside) {
     }
     if (isClosed) after.openedAgain = new Date(outside.now()).toISOString();
   } catch ({ message }) {
-    term.say(`${key} was not changed: ${oneLine(message)} Open it again in ${name} yourself${
-      comment ? `, with this comment: ${comment}` : ""}.`);
+    const note = `${key} was not changed: ${oneLine(message)} Open it again in ${name} yourself${
+      comment ? `, with this comment: ${comment}` : ""}.`;
+    after.notes = [...after.notes ?? [], note];
+    await term.tell(note);
   }
   await record.save();
 }

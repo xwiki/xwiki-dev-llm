@@ -67,10 +67,11 @@ export async function keepSince({ record, of }, outside) {
 
 /** Why the operator reads the answer before it goes out; empty when nothing asks for it. */
 export async function whyRead({ record, config, of }) {
-  const { remarks, answer, checks, corrected, rounds = 0 } = of;
+  const { remarks, answer, checks, corrected, asked = [], rounds = 0 } = of;
   const strangers = [...new Set(remarks.map(({ outsider }) => outsider).filter(Boolean))];
   const since = await readFile(record.path(sincePatch(of)), "utf8");
   return [
+    ...asked.length > 0 ? ["You said what to change, and nothing goes out before you agree."] : [],
     ...answer.replies.map(({ needsYou }) => needsYou.trim()).filter(Boolean),
     ...strangers.map((name) => `${name} is not a committer.`),
     ...answer.watchOut.length > 0 ? ['Claude warns of something, under "Watch out" below.'] : [],
@@ -94,17 +95,30 @@ export async function endComments({ record, of, isSent = false }) {
   await record.save();
 }
 
-/** Sends the correction, then the replies. A run that was stopped in the middle does the rest. */
+/**
+ * Sends the correction, then the replies. A run that was stopped in the middle does the rest. Nothing goes out when
+ * someone merged or closed the pull request before its correction was there: the replies would not be true.
+ */
 export async function sendAnswer({ term, record, repository, of }, outside) {
   const { key } = record.data;
   const number = numberOf(of.url);
   term.step(`Follow: answering on the pull request of ${nameOf(of)}…`);
   if (of.corrected) {
+    const { state, head } = await outside.readPullRequest({ repository, number });
+    const isThere = Boolean(of.next) && head === of.next;
+    if (state !== "open" && !isThere) {
+      await endComments({ record, of });
+      await term.tell(`${key}: the pull request of ${nameOf(of)} was merged or closed before Claude's correction was `
+        + `sent, so neither it nor its answers went out. What people wrote there is yours to answer: ${of.url}`);
+      return;
+    }
     const checkout = record.path(`follow-${of.number}`);
     of.next ??= await outside.makeCommit({ checkout, fix: await readFile(record.path(patchOf(of))),
       message: of.answer.commit, parent: of.commit });
     await record.save();
-    await outside.pushCommit({ checkout, branch: headOf(of, key), commit: of.next, previous: of.commit });
+    if (!isThere) {
+      await outside.pushCommit({ checkout, branch: headOf(of, key), commit: of.next, previous: of.commit });
+    }
     Object.assign(of, { commit: of.next, corrected: false });
     delete of.next;
     await record.save();
