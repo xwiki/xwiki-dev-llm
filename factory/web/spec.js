@@ -20,7 +20,7 @@ const chose = {};
 /** What they opened, picked and wrote, by the id of its node: they can leave a step, and it is drawn again. */
 const seen = new Map();
 const picked = new Map();
-const written = new Map();
+export const written = new Map();
 
 /**
  * Draws the page of `spec` in `root`. `render(markdown)` makes the nodes of a text, `figures(files, addressOf)` those
@@ -205,7 +205,9 @@ export function drawSpec(root, { problem, tokens, canPost, spec }, { el, render,
     if (forum) {
       const answers = forum.answers === 0 ? "Nobody has answered yet." : `${plural(forum.answers, "answer")} so far.`;
       const at = forum.url ? el("p", [out("Open the topic", forum.url), `. ${answers}`])
-        : el("p", "A moderator must approve your topic before people can see it. The factory looks for it by itself.");
+        : el("p", forum.held.lost && !forum.until ? "Nobody can see your topic yet, a month after it was posted: a "
+          + "moderator may have refused it. The factory looks for it again if you wait for more answers."
+          : "A moderator must approve your topic before people can see it. The factory looks for it by itself.");
       const day = new Date(forum.until).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
       return forum.until ? { ...step, state: "forum", top: top("Waiting for the forum", at,
         el("p", `Nothing for you to do. Claude reads the answers by itself, then asks you what they leave to decide. `

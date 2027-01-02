@@ -20,7 +20,7 @@ import { createRestart } from "./restart.mjs";
 import { goPrivately } from "./secret.mjs";
 import { choicesAt } from "./stop.mjs";
 import { notify, oneLine } from "./text.mjs";
-import { askForProposal, dropProposal, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
+import { askForProposal, dropProposal, isLookedFor, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
 import {
   answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, pastSpecs, readSpecs, reopenSpec, specFile,
   startFromSpec, thinkSpec,
@@ -466,6 +466,7 @@ export async function openBoard(options = {}, outside = world) {
       specProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
     } finally {
       thinking.delete(started);
+      pages.changed();
     }
     if (end) await (options.tell ?? notify)(end);
   };
@@ -528,7 +529,7 @@ export async function openBoard(options = {}, outside = world) {
   const lookAtForum = async () => {
     if (restart.asked()) return;
     for (const { started, forum } of await readSpecs(root)) {
-      if (!forum?.until) continue;
+      if (!isLookedFor(forum)) continue;
       // A forum that does not answer is asked again the next time.
       const found = await lookAtIdea(root, started, outside).catch(() => undefined);
       if (found === "think") think(started);

@@ -32,8 +32,12 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const stream of streams) stream.abort();
+  // All tests share the line of those that wait for their turn: what a run still does holds it for the next test.
+  sessions.isOver = true;
+  while (sessions.length > 0) sessions.shift()();
   await pages?.close();
-  rmSync(root, { recursive: true, force: true });
+  // What still ends can write there meanwhile.
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const folder = (key) => join(root, "runs", key);
@@ -82,7 +86,9 @@ async function open({ learn, login, boxLogin, told = [], intake, easy, easiest, 
     dropCode: async () => {}, dropTemplates: async () => {},
     removeSandbox: async () => {}, removeSandboxes: async () => {},
     runSession: () => new Promise((resolve, reject) => {
-      mine.push(() => reject(new Error("The session broke in /Users/me")));
+      const end = () => reject(new Error("The session broke in /Users/me"));
+      if (mine.isOver) end();
+      else mine.push(end);
     }),
     ...more,
   };
@@ -645,6 +651,22 @@ test("what the operator asks about what waits is told apart: at work, in the que
   while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(await states(), [["stopped", undefined, undefined], ["working", 1000, undefined],
     ["queued", undefined, 1]]);
+});
+
+test("a page left open is told when Claude ends its work on an idea", async () => {
+  let end;
+  await open({ limits: { waiting: {}, spec: {} }, more: { now: () => 1000, listRepositories: async () => [],
+    findTarget: async (repository) => ({ repository }), checkout: () => new Promise((resolve, reject) => {
+      end = reject;
+    }) } });
+  await post("spec-start", { where: "x/application-blog", idea: "An idea" });
+  while (!end) await new Promise((resolve) => setTimeout(resolve, 10));
+  const { news } = await first("board");
+  const told = first("board", (board) => board.news > news);
+  end(new Error("No network"));
+  assert.ok(await told);
+  const { specs: [{ thinking }] } = await (await fetch(`${pages.url}specs`)).json();
+  assert.equal(thinking, false);
 });
 
 test("a topic that becomes an idea has one card, and what is private never does", async () => {

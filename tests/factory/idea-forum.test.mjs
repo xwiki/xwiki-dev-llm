@@ -140,6 +140,35 @@ test("a topic that a moderator holds is followed once people can see it", async 
   assert.deepEqual([about.id, forum.held, forum.until], ["forum:8", undefined, "2027-01-06T10:00:00.000Z"]);
 });
 
+test("a topic that a moderator holds is looked for even when the operator goes on without waiting", async () => {
+  const { outside, started, think, read, look } = await idea([WRITTEN,
+    answer({ proposal: { ...PROPOSAL, body: "B" } })]);
+  outside.postProposal = async () => undefined;
+  await askForProposal(root, { started });
+  await think();
+  await postIdea(root, { started, proposal: { ...PROPOSAL, body: "B" } }, { days: 7 }, outside);
+  await waitForForum(root, { started }, 0, outside);
+  assert.equal(await look(), undefined);
+  // A month later, a moderator probably refused it: it is looked for again only if the operator wants it.
+  let count = 0;
+  outside.findTopic = async () => {
+    count += 1;
+  };
+  outside.clock += 30 * 24 * HOUR;
+  assert.deepEqual([await look(), await look(), count], ["changed", undefined, 1]);
+  assert.equal((await read()).forum.held.lost, true);
+  await waitForForum(root, { started }, 7, outside);
+  assert.equal(await look(), undefined);
+  assert.equal(count, 2);
+  await waitForForum(root, { started }, 0, outside);
+  outside.findTopic = async () => "https://forum.xwiki.org/t/a-digest/8";
+  assert.equal(await look(), "changed");
+  const { about, forum } = await read();
+  assert.deepEqual([about.id, forum.held, forum.until], ["forum:8", undefined, undefined]);
+  // Its answers wait for the operator to ask for them.
+  assert.equal(await look(), undefined);
+});
+
 test("a proposal that may be posted is said to be so", async () => {
   const { outside, started, think, read } = await idea([WRITTEN, answer({ proposal: { ...PROPOSAL, body: "B" } })],
     { url: Object.assign(new Error("No answer"), { unsure: true }) });

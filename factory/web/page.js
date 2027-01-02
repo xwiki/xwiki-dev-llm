@@ -8,7 +8,7 @@ import { compare } from "./compare.js";
 import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
-import { aboutSpec, drawSpec } from "./spec.js";
+import { aboutSpec, drawSpec, written } from "./spec.js";
 import { whatIs } from "./start.js";
 import { stepsAs, tabsOf } from "./frame.js";
 import { isToDecide, warningAs } from "./tone.js";
@@ -402,8 +402,17 @@ await loadTrackers();
     return node;
   }
 
+  const KEPT = "not sent yet";
+  const kept = JSON.parse(sessionStorage.getItem(KEPT) ?? "{}");
+  sessionStorage.removeItem(KEPT);
+  for (const [id, text] of kept.written ?? []) written.set(id, text);
+  /** Loads the page again with what the operator wrote and did not send, which is not all in the fields shown now. */
+  const reload = () => {
+    sessionStorage.setItem(KEPT, JSON.stringify({ unsent, drafts, written: [...written] }));
+    location.reload();
+  };
   /** What the operator wrote in answer to a question and did not send, by run. */
-  const unsent = {};
+  const unsent = kept.unsent ?? {};
   /** The patches read so far: they are still shown once the factory has stopped. */
   const patches = {};
 
@@ -675,7 +684,7 @@ await loadTrackers();
   }
 
   /** What the operator wrote and did not send, by run. */
-  const drafts = {};
+  const drafts = kept.drafts ?? {};
   /** Before the fix, a discussion only corrects what its step says: it prepares nothing else. */
   const isEarly = (step) => ["triage", "plan", "stop"].includes(step);
   const talkOf = (step) => (isEarly(step) ? state[`${step}Talk`] : state.talk) ?? {};
@@ -1538,6 +1547,14 @@ await loadTrackers();
     if (url) $("key").href = url;
     else $("key").removeAttribute("href");
   }
+  const lastShown = new Map();
+  /** Whether `root` shows `data` already: drawing it again would only move what the operator reads. */
+  const isShown = (root, data) => {
+    const what = JSON.stringify(data);
+    const same = root.hasChildNodes() && lastShown.get(root) === what;
+    lastShown.set(root, what);
+    return same;
+  };
   /** An idea and its spec, read again while Claude works on it. */
   function showSpecs() {
     clearTimeout(reading);
@@ -1546,17 +1563,19 @@ await loadTrackers();
     read(at, "specs", (data) => {
       const ask = async (name, body) => {
         const said = await (await send(name, body))?.text();
+        lastShown.delete($("spec"));
         if (name === "spec-close") location.hash = "";
         // The issue that the factory now works on.
         else if (name === "spec-create" && said) location.hash = said;
         else showSpecs();
       };
       const spec = data.specs.find(({ started }) => started === only);
+      if (spec?.thinking) reading = setTimeout(showSpecs, 5000);
+      if (isShown($("spec"), { ...data, spec })) return;
       idea = spec && aboutSpec(spec);
       $("title").textContent = idea?.title ?? "Before an issue";
       $("spent").textContent = idea?.spent ?? "";
       drawSpec($("spec"), { ...data, spec }, { el, figures, ask, render: (text) => markdown(text).map(render) });
-      if (spec?.thinking) reading = setTimeout(showSpecs, 5000);
     });
   }
 
@@ -1602,6 +1621,11 @@ await loadTrackers();
     });
   }
 
+  /** Says in the title of the tab how many of `cards` wait for the operator. */
+  function tellCount(cards) {
+    const count = cards.filter(({ needed }) => needed).length;
+    document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
+  }
   let onBoard = [];
   let painted;
   /** The board, with how much waits elsewhere: it is read again each time that something changed. */
@@ -1610,10 +1634,11 @@ await loadTrackers();
     clearTimeout(reading);
     const root = $("runs");
     const paint = (data = {}) => {
+      const others = cardsOf(data);
+      tellCount([...onBoard, ...others]);
       const what = JSON.stringify([onBoard, data]);
       if (what === painted) return;
       painted = what;
-      const others = cardsOf(data);
       const left = elsewhere(data, el);
       drawBoard(root, onBoard, el, { see, others,
         dismiss: (work) => send("work-end", { id: work }).then(() => showBoard()), elsewhere: left,
@@ -1642,6 +1667,7 @@ await loadTrackers();
     return read(at, `work?of=${encodeURIComponent(id)}`, (data) => {
       const ask = async (name, body) => {
         const done = await send(name, body);
+        lastShown.delete($("work"));
         if (name === "spec-start" && done?.ok) {
           // Without a name, that page says why it did not start.
           const idea = await done.text();
@@ -1651,6 +1677,8 @@ await loadTrackers();
         await showWork();
         if (!done?.ok) $("lost").textContent = "The factory did not get it. Try again.";
       };
+      if (data.thinking) reading = setTimeout(showWork, 5000);
+      if (isShown($("work"), [id, data])) return;
       isSecretWork = Boolean(data.secret);
       if (isSecretWork) Object.assign($("back"), { href: "#waiting", textContent: "← Waiting for you" });
       const about = data.entry ?? data.work;
@@ -1660,7 +1688,6 @@ await loadTrackers();
       $("spent").textContent = idea?.spent ?? "";
       drawWork($("work"), data, { el, ask, begin, diff,
         render: (text) => markdown(text).map(render) });
-      if (data.thinking) reading = setTimeout(showWork, 5000);
     }, () => {
       $("lost").textContent = "It could not be read. Reload the page to try again.";
     });
@@ -1738,14 +1765,14 @@ await loadTrackers();
     });
     on("boot", (now) => {
       // The scripts of this page may be older than the factory that came back.
-      if (boot && boot !== now && !isWriting()) location.reload();
+      if (boot && boot !== now && !isWriting()) reload();
       boot = now;
     });
     on("boxLogin", ({ problem }) => {
       $("box-login").hidden = !problem;
       $("box-login-why").textContent = problem ?? "";
     });
-    on("board", ({ runs, proposes, fixesEasy, loginProblem, restart }) => {
+    on("board", ({ runs, news, proposes, fixesEasy, loginProblem, restart }) => {
       drawRestart(restart);
       $("login").hidden = !loginProblem;
       $("login-why").textContent = loginProblem ?? "";
@@ -1761,12 +1788,13 @@ await loadTrackers();
         || (waiting && "Waiting for you") || (spec && (idea?.title ?? "Before an issue"))
         || (work && (idea?.title ?? "Work with Claude")) || "XWiki software factory";
       $("spent").textContent = idea?.spent ?? "";
-      const count = runs.filter(({ needed }) => needed).length;
-      document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
+      // The board counts its other cards too, once it has read them.
+      if (past || care || waiting || spec || work) tellCount(runs);
       const ended = runs.filter(({ status }) => status === "done");
       const what = JSON.stringify((past && ended.map(({ key: one, text }) => [one, text]))
-        || (waiting && runs.filter(({ needed }) => needed).map(({ key: one, text }) => [one, text])) || runs);
-      if (what === drawn || ((care || spec || work) && drawn)) return;
+        || (waiting && [news, runs.filter(({ needed }) => needed).map(({ key: one, text }) => [one, text])])
+        || (care && "care") || ((spec || work) && [news]) || [news, runs]);
+      if (what === drawn) return;
       drawn = what;
       if (care) return showCare();
       if (waiting) return showWaiting();

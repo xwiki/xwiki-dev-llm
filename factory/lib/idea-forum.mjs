@@ -8,6 +8,8 @@ import { oneLine } from "./text.mjs";
 import { asData } from "./writing.mjs";
 
 const HOUR = 3_600_000;
+/** A topic that is not approved by then was refused, or got another title. */
+const APPROVED_IN = 30 * 24 * HOUR;
 const DRAFT = "Write in `proposal` the topic to post on the forum, for the developers to agree on what is decided so "
   + "far. Ask them there what is still open and is not for me alone to decide.";
 const NEWS = "People answered on the forum. Tell in `understood` who agrees and who does not, and go on with what they "
@@ -65,9 +67,14 @@ export const postIdea = (root, { started, proposal: { title, tags, body } }, { d
 
 /** The operator waits `days` more for answers, or no longer with 0. */
 export const waitForForum = (root, { started }, days, outside) => withSpec(root, started, (spec) => {
-  if (days > 0) spec.forum.until = daysFrom(outside.now(), days);
-  else delete spec.forum.until;
+  if (days > 0) {
+    spec.forum.until = daysFrom(outside.now(), days);
+    delete spec.forum.held?.lost;
+  } else delete spec.forum.until;
 });
+
+/** One that a moderator has to approve is looked for even when the operator no longer waits for its answers. */
+export const isLookedFor = (forum) => Boolean(forum?.until || (forum?.held && !forum.held.lost));
 
 /**
  * Looks for answers to the proposal of an idea that waits for them. They go to Claude an hour after the last one, as
@@ -76,7 +83,7 @@ export const waitForForum = (root, { started }, days, outside) => withSpec(root,
  */
 export const lookAtIdea = (root, started, outside) => withSpec(root, started, async (spec) => {
   const { forum, rounds } = spec;
-  if (!forum?.until || isClaudes(spec)) return undefined;
+  if (!isLookedFor(forum) || isClaudes(spec)) return undefined;
   const now = outside.now();
   const isOver = now >= Date.parse(forum.until);
   // The wait ends in time, even for a topic that cannot be read any more.
@@ -85,9 +92,14 @@ export const lookAtIdea = (root, started, outside) => withSpec(root, started, as
     if (url) {
       const { until } = forum;
       follow(spec, url, 0, now);
-      spec.forum.until = until;
-    } else if (isOver) delete forum.until;
-    return url || isOver ? "changed" : undefined;
+      if (until) spec.forum.until = until;
+      else delete spec.forum.until;
+      return "changed";
+    }
+    if (isOver) delete forum.until;
+    const isLost = !forum.until && now - Date.parse(forum.held.since) >= APPROVED_IN;
+    if (isLost) forum.held.lost = true;
+    return isOver || isLost ? "changed" : undefined;
   }
   const posts = await outside.readTopic(partsOf(spec.about.id).topic).then((topic) => topic.posts, () => undefined);
   if (!posts) {
