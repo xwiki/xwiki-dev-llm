@@ -388,10 +388,17 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   const read = async () => {
     const ids = Object.values(ALL).map(({ id }) => id);
     const { fields } = await call(`issue/${key}?fields=${[...ids, "issuelinks", "comment"].join(",")}`);
-    const linked = (fields.issuelinks ?? []).map(({ inwardIssue, outwardIssue }) => (inwardIssue ?? outwardIssue).key);
+    const linksTo = (other, relation) => (fields.issuelinks ?? []).some(({ type, inwardIssue, outwardIssue }) => {
+      if ((inwardIssue ?? outwardIssue).key !== other) return false;
+      // Any link says at least that they relate.
+      if (relation === "relates to") return true;
+      // Each issue only shows the other end.
+      const wanted = RELATIONS[relation](key, other);
+      return type.name === wanted.type && (outwardIssue ? wanted.outward : wanted.inward) === other;
+    });
     // Undefined when the field has neither its old value nor its new one.
-    return ({ field, key: other, from, to }) => {
-      if (field === "link") return linked.includes(other);
+    return ({ field, relation, key: other, from, to }) => {
+      if (field === "link") return linksTo(other, relation);
       if (field === "comment") {
         // JIRA can change the ends of the lines.
         const words = (body) => body.split(/\s+/).join(" ").trim();

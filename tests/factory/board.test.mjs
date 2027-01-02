@@ -1017,6 +1017,23 @@ test("a finding is corrected when the operator asks, one at a time, and the page
   assert.deepEqual(told, ["The correction of the factory stopped. See Past issues."]);
 });
 
+test("a correction whose pull request could not open is not said to be prepared only", async () => {
+  const started = "2026-12-25T10:00:00.000Z";
+  const folder = join(root, "reviews", started.replace(/[:.]/g, "-"));
+  mkdirSync(join(folder, "correction-1"), { recursive: true });
+  writeFileSync(join(folder, "correction-1", "correction.patch"), "patch");
+  const ready = { folder: "correction-1", texts: { title: "T", commit: "C", body: "B" } };
+  writeFileSync(join(folder, "review.json"), JSON.stringify({ started, ended: started, runs: [],
+    findings: [{ number: 1, issues: [], where: "program", check: { verdict: "confirmed" }, correction: { ready } }] }));
+  const told = [];
+  const limits = { model: "m", budgetUsd: 1, minutes: 1 };
+  await open({ learn: { read: limits, check: limits, correct: limits }, told,
+    more: { makeCommit: async () => "c1", checkBase: async () => ({ problem: "It no longer merges" }) } });
+  await post("correct", { started, number: 1 });
+  while (told.length === 0) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.deepEqual(told, ["The pull request of a correction could not be opened. See Past issues."]);
+});
+
 test("without its limits in the configuration, no review of the past runs is offered", async () => {
   await open();
   assert.equal((await fetch(new URL("learned", pages.url))).status, 404);

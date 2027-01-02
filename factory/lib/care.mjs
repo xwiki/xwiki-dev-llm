@@ -208,8 +208,12 @@ export const fileFinding = (root, { title, description, ...asked }, outside) =>
     if (!outside.canCorrect(care.key)) {
       throw new Error(`${trackerOf(care.key).token} is not set where you started the factory.`);
     }
-    if (typeof title === "string" && title.trim()) finding.issue.title = oneLine(title, 255);
-    if (typeof description === "string" && description.trim()) finding.issue.description = description.trim();
+    if (typeof title === "string") {
+      if (!title.trim()) throw new Error("An issue needs a title.");
+      finding.issue.title = oneLine(title, 255);
+    }
+    // An empty one is what the operator wants too.
+    if (typeof description === "string") finding.issue.description = description.trim();
     finding.issueKey = checkKey(await outside.createIssue(care.key, finding.issue));
     // Kept at once: it must not be created again if the factory stops while it attaches the picture.
     await save(root, nameOf(care), care);

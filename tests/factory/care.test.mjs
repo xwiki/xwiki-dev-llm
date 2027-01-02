@@ -59,7 +59,7 @@ function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = t
       return { id: "s", status: "done", costUsd: 1, log: "log", answer: answers.shift() };
     },
     createIssue: async (project, issue) => {
-      seen.created.push([project, issue.title]);
+      seen.created.push([project, issue.title, issue.description]);
       return `${project}-50`;
     },
     attachToIssue: async (...what) => seen.attached.push(what),
@@ -245,12 +245,14 @@ test("a problem of a page comes with its picture, which the issue gets", async (
     assert.equal((await readCare(root))[0].findings[0].issueKey, "BLOG-50");
     return attachToIssue(...given);
   };
+  await assert.rejects(fileFinding(root, { started, number: 1, title: " " }, outside), /needs a title/);
+  // What the operator deleted stays out.
   assert.equal(await fileFinding(root, { started, number: 1, title: "Cut\nat 400 px", description: " " }, outside),
     "BLOG-50");
   assert.deepEqual(outside.seen.attached, [["BLOG-50", "cut.png", PNG]]);
   // Asked twice, it is created once.
   assert.equal(await fileFinding(root, { started, number: 1 }, outside), "BLOG-50");
-  assert.deepEqual(outside.seen.created, [["BLOG", "Cut at 400 px"]]);
+  assert.deepEqual(outside.seen.created, [["BLOG", "Cut at 400 px", ""]]);
 });
 
 test("a possible vulnerability is never published by the factory", async () => {

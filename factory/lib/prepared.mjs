@@ -393,7 +393,8 @@ export async function closeOthers({ term, record }, outside) {
         { key, solved, closed: one.closed });
       if (changes.length > 0) await outside.correctIssue(one.key, changes);
       after.updated = [...after.updated ?? [], ...changes.map(({ text }) => `${one.key}: ${text}`)];
-      one.closed = true;
+      // One that someone closed in another way is not the factory's to change, now or later.
+      one.closed ||= changes.some(({ field }) => field === "resolution");
     } catch ({ message }) {
       after.notes = [...after.notes ?? [], `Close ${one.key} as Solved By ${key}: the factory could not (${
         oneLine(message)}).`];

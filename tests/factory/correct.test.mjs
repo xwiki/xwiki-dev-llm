@@ -248,10 +248,33 @@ test("a prepared correction outlives a pull request that could not open, and goe
   } } });
   const { ready } = await go(true);
   await go();
-  assert.deepEqual([kept().ready, kept().stopped, kept().url], [ready, "502", undefined]);
+  const { commits, ...same } = kept().ready;
+  assert.deepEqual([same, commits.length, kept().stopped, kept().url], [ready, 1, "502", undefined]);
   await go(false, true);
   assert.deepEqual([kept().ready, kept().stopped, kept().dropped, kept().costUsd], [undefined, undefined, true, 1]);
   assert.deepEqual([seen.asked.length, seen.sent], [1, undefined]);
+});
+
+test("a correction whose sending failed is sent again as it is, on the same branch", async () => {
+  for (const auto of [true, false]) {
+    const sent = [];
+    let now = Date.parse("2026-12-26T10:00:00Z");
+    const { seen, kept, go } = correct({ more: { now: () => now += 60_000,
+      sendPullRequest: async ({ branch, commit, earlier }) => {
+        // The pull request can be there, and its answer not.
+        sent.push({ branch, commit, earlier });
+        if (sent.length === 1) throw new Error("no answer");
+        return { url: "https://github.com/xwiki/xwiki-dev-llm/pull/1" };
+      } } });
+    if (auto) await go(true);
+    await go();
+    assert.deepEqual([kept().stopped, kept().url], ["no answer", undefined]);
+    await go();
+    assert.deepEqual([kept().ready, kept().stopped, sent.length, seen.asked.length], [undefined, undefined, 2, 1]);
+    assert.match(kept().url, /pull\/1$/);
+    assert.equal(sent[1].branch, sent[0].branch);
+    assert.deepEqual(sent[1].earlier, [sent[0].commit]);
+  }
 });
 
 test("a correction is done once its pull request is merged or closed, and not when that cannot be read", async () => {
