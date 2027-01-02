@@ -13,6 +13,7 @@ import { sendBack } from "../../factory/lib/review.mjs";
 import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
 import { madeFile } from "../../factory/lib/made.mjs";
 import { runIssue, setAside } from "../../factory/lib/issue-run.mjs";
+import { readFacts } from "../../factory/lib/run/triage.mjs";
 import { prepare } from "../../factory/lib/run/world.mjs";
 import { takeTurn } from "../../factory/lib/queue.mjs";
 import { tooMany } from "../../factory/lib/record.mjs";
@@ -1822,12 +1823,22 @@ test("after the merge, it asks about a choice of version, and before it replaces
 });
 
 test("texts the operator agreed to are asked about again when the issue got another title", async () => {
-  assert.equal(await once({ reviews: ["q"] }).go(), 3);
-  const then = play({ ...ONCE, issue: { title: "Another title" }, reviews: ["m"], publishes: ["q"], composed: [{
-    commit: "BLOG-272: Another title\n\nCo-Authored-By: Claude <noreply@anthropic.com>" }] });
-  assert.equal(await then.go(), 3);
-  assert.equal(then.seen.published.length, 0);
-  assert.equal(saved().review.approved.merge, undefined);
+  const issue = { title: "Another title" };
+  for (const edited of [false, true]) {
+    assert.equal(await once({ reviews: ["q"] }).go({ restart: true }), 3);
+    const file = join(root, "runs", KEY, "pull-request.md");
+    if (edited) writeFileSync(file, readFileSync(file, "utf8").replace(/^/, "Written by hand.\n"));
+    const then = play({ ...ONCE, issue, reviews: ["m"], publishes: ["q"] });
+    assert.equal(await then.go(), 3);
+    assert.equal(then.seen.published.length, 0);
+    assert.equal(saved().review.approved.merge, undefined);
+    // Only the title is new: no session writes again what is there.
+    assert.equal(then.seen.composed.length, 0);
+    const last = play({ ...ONCE, issue, publishes: ["p"] });
+    await last.go();
+    const [{ title, body }] = last.seen.published;
+    assert.deepEqual([title, body.startsWith("Written by hand.")], ["BLOG-272: Another title", edited]);
+  }
 });
 
 test("what the Triage found is kept in a file", async () => {
@@ -5573,6 +5584,16 @@ test("a correction is given up when the pull request is merged or closed meanwhi
   asked.outside.isOpen = async () => false;
   assert.equal(await asked.go(), 0);
   assert.deepEqual(saved().respond.handled, []);
+});
+
+test("the branch of a fork that has the name of the factory's is not its own", async () => {
+  mkdirSync(join(root, "runs", KEY), { recursive: true });
+  writeFileSync(join(root, "runs", KEY, "issue.json"), "{}");
+  const record = { data: { key: KEY, repository: "x/y", publish: { commit: "c" } },
+    path: (name) => join(root, "runs", KEY, name) };
+  const refusal = async (fork) => (await readFacts({ record }, { readIssue: async () => ({ status: "Open" }),
+    trackerUser: async () => "op", openPullRequests: async () => [{ url: "u", branch: KEY, fork }] })).refusal;
+  assert.deepEqual([await refusal(false), await refusal(true)], [undefined, "An open pull request names it: u"]);
 });
 
 test("nothing is published once the issue changed while the texts waited for the operator", async () => {
