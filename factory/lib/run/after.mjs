@@ -213,7 +213,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const url = `https://github.com/${data.repository}.git`;
   const folder = record.path(`follow-${of.number}`);
   /** Whether it was made already, and someone asks for something about it. */
-  const isChanged = of.asked?.length > 0 || Boolean(of.remarks);
+  const isChanged = (of.asked?.length > 0 && !of.anew) || Boolean(of.remarks);
   term.step(`${key}  ${oneLine(title)}\nFollow: preparing ${of.remarks ? "an answer to the comments on " : ""}${
     nameOf(of)}…`);
   await outside.openBranch({ clone: record.path("checkout"), folder, branch: of.branch,
@@ -347,6 +347,7 @@ async function sendFollowUp({ term, record, repository, of }, outside) {
       // It is prepared again, on the branch as it is now.
       of.state = "todo";
       delete of.commit;
+      of.anew = true;
     } else keepMerged({ data, of }, landed);
     return record.save();
   }
@@ -384,6 +385,7 @@ async function followUp({ term, record, config, repository, of }, outside) {
       }
       const { answer, checked } = data.stages.follow.result;
       Object.assign(of, { answer, checks: checked.checks, state: "ready" });
+      delete of.anew;
       delete data.stages.follow.result;
       await record.save();
     }

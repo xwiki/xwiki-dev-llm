@@ -3155,6 +3155,30 @@ test("an approved private fix goes to the private fork of its advisory, and so d
   assert.deepEqual([saved().publish.advisory.fork, seen.merged.length, seen.corrected.length], [FORK, 0, 0]);
 });
 
+test("a private fix is merged with the message of the whole fix, not with that of its last correction", async () => {
+  const { seen, go } = privately({ reviews: ["a", "a"], patches: ["the fix", "better"], asks: ["p", "p", "p"],
+    composed: [DRAFT, { commit: DRAFT.commit.replace("Check the reference", "Rename a variable") }],
+    answers: ["a", "a", "c", "Rename it", "m", "p", "q"] });
+  await go();
+  assert.equal(saved().publish.commits.length, 2);
+  assert.deepEqual(seen.landed.map(({ message }) => message.trim()), [DRAFT.commit]);
+});
+
+test("a private backport that conflicts after it was changed is made again on its branch as it is now", async () => {
+  const commit = `${KEY}: Check the reference\n\n(cherry picked from commit m1)\n\n${DRAFT.commit.split("\n").at(-1)}`;
+  const { seen, outside, go } = privately({ reviews: ["a"], lands: [undefined, { conflict: true }],
+    answers: ["a", "a", "m", "p"], asks: ["p", "s", "p", "q"], lines: ["Rename it"],
+    closing: [OPEN], says: ["a", "a"], closes: [{ ...TO_FILL, backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    follows: Array.from({ length: 3 }, () => ({ commit, body: "" })),
+    landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }] });
+  const kept = [];
+  outside.openBranch = async ({ keep }) => kept.push(keep);
+  await go();
+  assert.deepEqual(kept, [false, true, false]);
+  // What they asked is not lost.
+  assert.match(seen.follows.at(-1).prompt, /"asked": \[\s+"Rename it"/);
+});
+
 test("who does not administer the repository is asked before a session writes the advisory", async () => {
   const { seen, go } = privately({ admin: false, reviews: ["a"], answers: ["a", "a", "q"] });
   assert.equal(await go(), 3);

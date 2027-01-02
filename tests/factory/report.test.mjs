@@ -113,3 +113,11 @@ test("an issue is opened again when it loses its resolution after the merge", as
   assert.equal((await fate([closed], ["Revert \"x\"\n\nThis reverts commit abc123."])).reverted, true);
   await assert.rejects(fate([], [], false), /503/);
 });
+
+test("what became of a private fix is read in the public repository, not in its fork", async () => {
+  const publish = { url: "https://github.com/x/y-ghsa-aaaa-bbbb-cccc/pull/1", ended: "merged" };
+  keep("BLOG-1", merged({ started: "2026-12-01T00:00:00Z", repository: "x/y", secret: { restricted: true }, publish }));
+  const asked = [];
+  await report({ root, fateOf: async ({ repository }) => asked.push(repository) });
+  assert.deepEqual(asked, ["x/y"]);
+});
