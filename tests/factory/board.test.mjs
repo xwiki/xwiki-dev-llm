@@ -32,8 +32,12 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const stream of streams) stream.abort();
+  // All tests share the line of those that wait for their turn: what a run still does holds it for the next test.
+  sessions.isOver = true;
+  while (sessions.length > 0) sessions.shift()();
   await pages?.close();
-  rmSync(root, { recursive: true, force: true });
+  // What still ends can write there meanwhile.
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const folder = (key) => join(root, "runs", key);
@@ -82,7 +86,9 @@ async function open({ learn, login, boxLogin, told = [], intake, easy, easiest, 
     dropCode: async () => {}, dropTemplates: async () => {},
     removeSandbox: async () => {}, removeSandboxes: async () => {},
     runSession: () => new Promise((resolve, reject) => {
-      mine.push(() => reject(new Error("The session broke in /Users/me")));
+      const end = () => reject(new Error("The session broke in /Users/me"));
+      if (mine.isOver) end();
+      else mine.push(end);
     }),
     ...more,
   };
