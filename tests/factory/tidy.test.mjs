@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -64,7 +66,12 @@ test("the code of a run that is over goes, and comes back at the same commit", a
 test("a run that goes on keeps its code, and one that was set aside does not", async () => {
   const going = await runOf("BLOG-1", { publish: { ended: "merged" }, after: {} });
   const aside = await runOf("BLOG-1.2026-12-30T10-00-00-000Z", {});
+  const file = join(aside, "run.json");
+  const ended = new Date("2026-12-02T10:00:00Z");
+  utimesSync(file, ended, ended);
   await tidyRuns(root);
+  // Its end is still the last time that it was written before.
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).endedAt, ended.toISOString());
   assert.deepEqual([going, aside].map((folder) => existsSync(join(folder, "checkout"))), [true, false]);
 });
 

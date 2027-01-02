@@ -1,8 +1,9 @@
 // The run record: a folder per run holding `run.json` and what each stage left. It alone is enough to go on
 // after a stop, so `run.json` is always a complete, readable file.
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { link, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { workRoot } from "../../xwiki/scripts/state-dir.mjs";
 
@@ -74,15 +75,27 @@ export async function archiveRecord(key, root = factoryRoot(), now = new Date())
   }
 }
 
-const alive = (pid) => {
+/** When the process `pid` started, in milliseconds; undefined when that is not known. */
+const startOf = (pid) => new Promise((resolve) => {
+  execFile("ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" } }, (error, stdout) => {
+    resolve(error ? undefined : Date.parse(stdout.trim()) || undefined);
+  });
+});
+/** More than what the clock of the machine and the date of a file can differ by. */
+const MARGIN_MS = 60_000;
+
+/** Whether the process `pid` still holds the lock `file`: another program can get its number once it has ended. */
+const holds = async (pid, file) => {
   // 0 is an unreadable one: for kill, it means this process and its group.
   if (!pid) return false;
   try {
     process.kill(pid, 0);
-    return true;
   } catch (error) {
-    return error.code === "EPERM";
+    if (error.code !== "EPERM") return false;
   }
+  const [start, written] = await Promise.all([startOf(pid),
+    stat(file).then(({ mtimeMs }) => mtimeMs, () => undefined)]);
+  return !(start > written + MARGIN_MS);
 };
 
 /** The process in a lock; undefined when the lock is gone. */
@@ -103,12 +116,12 @@ async function clearDead(file, mine) {
   if (!await put(mine, clearing)) {
     const holder = await holderOf(clearing);
     // Killed right there.
-    if (holder !== undefined && !alive(holder)) await rm(clearing, { force: true });
+    if (holder !== undefined && !await holds(holder, clearing)) await rm(clearing, { force: true });
     return;
   }
   try {
     const holder = await holderOf(file);
-    if (holder !== undefined && !alive(holder)) await rm(file, { force: true });
+    if (holder !== undefined && !await holds(holder, file)) await rm(file, { force: true });
   } finally {
     await rm(clearing, { force: true });
   }
@@ -127,7 +140,7 @@ export async function withLock(action, root = factoryRoot(), name = "lock") {
   try {
     for (let attempt = 0; !await put(mine, file); attempt += 1) {
       const holder = await holderOf(file);
-      if (attempt > 0 || (holder !== undefined && alive(holder))) {
+      if (attempt > 0 || (holder !== undefined && await holds(holder, file))) {
         throw Object.assign(new Error(`Another factory run is under way (process ${holder ?? "unknown"})`),
           { code: "BUSY" });
       }

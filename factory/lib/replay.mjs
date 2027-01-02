@@ -49,8 +49,14 @@ export const writeRules = ({ checkout, base, patch, folder }, runner = run) =>
 export async function whyNoReplay(root, { stage, ...finding }) {
   const [name] = runsOf(finding);
   const folder = join(root, "runs", name);
-  if (!existsSync(join(folder, "checkout"))) return `The code that the run on ${name} worked on is no longer there.`;
-  const { plan, stages } = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
+  const { plan, stages, code } = await readFile(join(folder, "run.json"), "utf8").then(JSON.parse, (error) => {
+    if (error.code === "ENOENT") return {};
+    throw error;
+  });
+  // One that ended gave its code back, and says where it was.
+  if (!code && !existsSync(join(folder, "checkout"))) {
+    return `The code that the run on ${name} worked on is no longer there.`;
+  }
   if (stage !== "triage" && onlyTests({ stages })) return "A run that only wrote tests cannot be run again yet.";
   if (stage === "reproduce" && isFeature({ stages })) return "A run on something new has nothing to reproduce.";
   return stage === "fix" && plan ? "A fix that had a plan cannot be run again yet." : undefined;
@@ -61,14 +67,27 @@ export async function whyNoReplay(root, { stage, ...finding }) {
  * not told whose rules they are, then says whether the answer has the problem `again`. Resolves to what it says. `file`
  * names what is kept in `folder`, and the costs are added to `costs.costUsd`.
  */
-export async function replay({ root, config, finding, rules, folder, file, costs, limits }, outside) {
-  const { stage, issues: [key] } = finding;
+export async function replay({ root, config, finding, folder, file, ...more }, outside) {
   const past = (file) => join(root, "runs", runsOf(finding)[0], file);
-  const checkout = past("checkout");
   const refusal = await whyNoReplay(root, finding);
   if (refusal) throw new Error(refusal);
   const run = JSON.parse(await readFile(past("run.json"), "utf8"));
-  const { stages, started, repository = config.repositories[key.split("-")[0]] } = run;
+  run.repository ??= config.repositories[finding.issues[0].split("-")[0]];
+  const all = { ...more, config, finding, folder, file, past, run };
+  if (existsSync(past("checkout"))) return replayIn(past("checkout"), all, outside);
+  // In a place of its own: the run can go on meanwhile, and the stage is run several times at once.
+  const checkout = join(folder, `past-${file}`);
+  try {
+    await outside.bringCode({ data: run, path: () => checkout }, outside);
+    return await replayIn(checkout, all, outside);
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+  }
+}
+
+async function replayIn(checkout, { config, finding, rules, folder, file, costs, limits, past, run }, outside) {
+  const { stage, issues: [key] } = finding;
+  const { stages, started, repository } = run;
   const [project] = key.split("-");
   const known = { issue: JSON.parse(await readFile(past("issue.json"), "utf8")),
     triage: stages.triage?.result?.answer, reproduce: stages.reproduce?.result?.answer,

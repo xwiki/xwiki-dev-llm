@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -105,5 +105,31 @@ test("the Fix stage starts from the test of the bug, and what cannot be run agai
   assert.match(cut.error, /time cap/);
   assert.equal(cut.costs.costUsd, 3);
   rmSync(join(root, "runs", "BLOG-1", "checkout"), { recursive: true });
+  // A run that ended gave its code back: it is brought to another place, and goes at the end.
+  const file = join(root, "runs", "BLOG-1", "run.json");
+  const ended = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...ended, repository: "x/y", code: { head: "b1" } }));
+  assert.equal(await whyNoReplay(root, FINDING), undefined);
+  const brought = [];
+  const places = [];
+  const bring = (more) => replay({ root, finding: FINDING, rules: join(root, "rules"), folder: root, file: "with-1",
+    costs: { costUsd: 0 }, config: { stages: { triage: { budgetUsd: 1 } }, repositories: {} }, limits: {} }, {
+    readProject: async () => ({}), trackerUser: async () => "me",
+    bringCode: async ({ data, path }) => {
+      brought.push({ repository: data.repository, code: data.code });
+      mkdirSync(path("checkout"));
+    },
+    checkout: async (_, folder) => places.push(folder), prepare: async () => {}, removeSandbox: async () => {},
+    runSession: async () => ({ status: "time cap", log: "" }), ...more });
+  await assert.rejects(bring(), /time cap/);
+  assert.deepEqual([brought, places], [[{ repository: "x/y", code: { head: "b1" } }], [join(root, "past-with-1")]]);
+  assert.equal(existsSync(places[0]), false);
+  await assert.rejects(bring({ removeSandbox: () => assert.fail("There is none"), prepare: async () => {
+    throw new Error("No sandbox");
+  } }), /No sandbox/);
+  assert.equal(existsSync(places[0]), false);
+  writeFileSync(file, JSON.stringify(ended));
   await assert.rejects(replay({ root, finding: FINDING }, {}), /no longer there/);
+  rmSync(join(root, "runs", "BLOG-1"), { recursive: true });
+  assert.match(await whyNoReplay(root, FINDING), /no longer there/);
 });
