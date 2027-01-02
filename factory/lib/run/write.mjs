@@ -16,7 +16,7 @@ import { REPRODUCE_ANSWER, browserRules, problemWithFiles, reproduceDetails, rep
 import { silenceable } from "../respond.mjs";
 import { askedBefore, hash, proofChanged } from "../review.mjs";
 import { writePage } from "../screens.mjs";
-import { mayBeSecurity } from "../secret.mjs";
+import { IS_SECRET, mayBeSecurity } from "../secret.mjs";
 import { READ_TOOLS, WRITE_TOOLS } from "../session.mjs";
 import { allPicturesOf, shown } from "../show.mjs";
 import { unpublishedText } from "../snapshots.mjs";
@@ -31,7 +31,7 @@ import {
 } from "../verify.mjs";
 import {
   SESSION, answerIn, approvedPlan, finishStage, fixSession, inSandbox, keepSession, keepToDiscuss, keptIssue, mistakeOf,
-  withFiles,
+  stopAtVulnerability, withFiles,
 } from "./common.mjs";
 
 /** Asked once of a session that says so: the run ends when it says it again. */
@@ -39,9 +39,6 @@ const IS_VULNERABILITY = "You name `security` in the `kinds` of `tier`: the fact
   + "pull request would tell everyone of a vulnerability. Keep it only when someone can already see or do what they "
   + "must not, in the code without your change, and say in `why` who and how. What a mistake in your change could "
   + "cause is not one: name the other kinds for it. If you made no change because of it, make it now.";
-
-const IS_SECRET = "It is about a security problem in code that people already use. A public pull request would tell "
-  + "everyone of it before a release has the fix, so the factory opens none.";
 
 /** Runs builds that no session waits for: their time counts in that of the run. */
 async function counted({ data }, outside, work) {
@@ -593,7 +590,8 @@ export async function prove({ term, record, config }, outside) {
 export async function agreeOnPlan({ term, record, config }, outside) {
   const { data } = record;
   while (mustPlan(data)) {
-    if (!await finishStage({ term, record, config, id: "plan", label: "Plan", run: plan }, outside)) return 3;
+    if (!await finishStage({ term, record, config, id: "plan", label: "Plan", run: plan }, outside)
+      || await stopAtVulnerability({ term, record, config, id: "plan", label: "Plan" }, outside)) return 3;
     const { answer } = data.stages.plan.result;
     const risk = riskOf(data);
     const cannot = answer.outcome === "cannot" ? "No plan was found." : cannotTake(data, risk.kinds);

@@ -162,7 +162,7 @@ export async function createProposed({ term, record, config, back = "back to the
   // Kept at once: it must not be created again if the link fails.
   talk.issues.shift();
   delete talk.edited;
-  talk.created = [...talk.created ?? [], { key: created, title }];
+  talk.created = [...talk.created ?? [], { key: created, title, ...isSecret(data) && { confidential: true } }];
   await record.save();
   if (!linked) return undefined;
   try {

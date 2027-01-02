@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { notesOf } from "./notes.mjs";
+import { riskOf } from "./plan.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { allRuns, finished, withLock, writeJson } from "./record.mjs";
 import { execIn, run } from "./sbx.mjs";
@@ -128,9 +129,11 @@ async function toReview(root, reviews) {
     readFile(join(root, "runs", run, "run.json"), "utf8").then((data) => ({ ...JSON.parse(data), run }))
       .catch(() => ({}))));
   const end = ({ endedAt, started }) => Date.parse(endedAt ?? started);
-  // The lessons are public, and the sessions that draw them have the web.
-  return runs.filter((one) => !isSecret(one) && (finished(one) || one.run !== one.key)
-    && one.stages?.triage?.result?.answer && !read.has(`${one.key} ${one.started}`))
+  // The lessons are public, and the sessions that draw them have the web. The first versions of the factory refused a
+  // vulnerability, and did not mark the run.
+  const mayTell = (one) => !isSecret(one) && (one.openly || !riskOf(one).kinds.includes("security"));
+  return runs.filter((one) => one.stages?.triage?.result?.answer && mayTell(one)
+    && (finished(one) || one.run !== one.key) && !read.has(`${one.key} ${one.started}`))
     .sort((one, other) => end(one) - end(other)).map(({ key, started, run }) => ({ key, started, run }));
 }
 

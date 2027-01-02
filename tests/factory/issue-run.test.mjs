@@ -16,7 +16,8 @@ import { runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 import { prepare } from "../../factory/lib/run/world.mjs";
 import { takeTurn } from "../../factory/lib/queue.mjs";
 import { tooMany } from "../../factory/lib/record.mjs";
-import { goPrivately } from "../../factory/lib/secret.mjs";
+import { goPrivately, isSecret, secretKey } from "../../factory/lib/secret.mjs";
+import { stopOf } from "../../factory/lib/stop.mjs";
 import { isLookedAt } from "../../factory/lib/sum.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
@@ -2144,7 +2145,6 @@ test("an assigned issue is taken once the operator says it is theirs, which is r
 
 test("the script refuses what this version does not take, whatever the session concludes", async () => {
   for (const [change, reason] of [
-    [{ tier: { level: "high", kinds: ["migration", "security"], why: "XSS" } }, /cannot do it: it is about a security/],
     [{ tier: { level: "high", kinds: ["repositories"], why: "" } }, /more than one repository/],
     [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /no functional test/],
     [{ work: "test", failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /no functional test/],
@@ -3040,6 +3040,44 @@ test("a confidential issue is worked on without the web up to the review, and no
   assert.match(seen.prompts[0], /^This work is about a vulnerability that is not public/);
   assert.ok(seen.options.every(({ tools }) => !tools.includes("WebSearch")));
   assert.deepEqual(["a", "s", "m", "r", "x"].filter((id) => seen.choices.includes(id)), ["a", "s"]);
+});
+
+test("a vulnerability that the Triage or the plan finds stops the run until the operator decides", async () => {
+  const tier = { level: "high", kinds: ["security"], why: "A guest can run code." };
+  const planned = { ...DONE, tier: { level: "high", kinds: ["protection"], why: "It loosens." } };
+  for (const [id, sessions, answers] of [["triage", [{ answer: { ...DONE, tier } }], []],
+    ["plan", [{ answer: planned }, { answer: REPRODUCED }, { answer: { ...PLANNED, tier } }], ["a"]]]) {
+    const { go } = play({ sessions: [...sessions], answers });
+    assert.equal(await go({ restart: true }), 3);
+    const data = saved();
+    assert.match(data.stages[id].stopped, /^It is about a security problem[^]*A guest can run code\.$/);
+    assert.deepEqual([data.stages[id].isVulnerability, data.stages[id].result], [true, undefined]);
+    assert.notEqual(data.outcome?.state, "refused");
+    assert.equal(isSecret(data), true);
+    assert.deepEqual(stopOf(data), { id, why: data.stages[id].stopped, secret: true, cannot: undefined });
+    // Each way out goes on from there, and the same answer does not stop it again.
+    for (const more of [{ secret: { restricted: false } }, { openly: { at: "2027-01-02" } }]) {
+      writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...data, ...more }));
+      await play({ sessions: sessions.slice(-1), answers: [] }).go();
+      assert.equal(saved().stages[id].result.answer.tier.why, tier.why);
+    }
+  }
+});
+
+test("a private run that starts again stays private, with its confidential issue", async () => {
+  const { go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: SECURITY }, { answer: SECURITY }] });
+  await go();
+  const data = saved();
+  goPrivately(data, { at: 0 });
+  data.talk = { said: [], created: [{ key: "BLOG-300", title: "Public" },
+    { key: "BLOG-301", title: "Confidential", confidential: true }] };
+  for (let times = 0; times < 2; times += 1) {
+    writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(times ? saved() : data));
+    const again = play({ sessions: [{ answer: DONE }], answers: [] });
+    await again.go({ restart: true });
+    assert.ok(again.seen.closed.length > 0 && again.seen.closed.every(Boolean));
+    assert.deepEqual([saved().secret.restricted, secretKey(saved())], [false, "BLOG-301"]);
+  }
 });
 
 test("a vulnerability found on the way goes on privately, and its confidential issue is created on a click", async () => {
