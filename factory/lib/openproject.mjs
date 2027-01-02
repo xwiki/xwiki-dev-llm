@@ -261,6 +261,7 @@ export async function correctIssue(key, changes, { token = TOKEN(), request } = 
     [change.key, (await need(`work_packages/${change.key}`, options)).id])));
   // Undefined when the field has neither its old value nor its new one.
   const isDone = ({ now, linked, comments }, { field, key: other, from, to }) => {
+    // OpenProject takes one link between two issues: another one would be refused, whatever it says.
     if (field === "link") return linked.includes(others.get(other));
     if (field === "comment") return comments.includes(words(to[0]));
     if (field === "reopen") return now.resolution.length === 0;

@@ -311,8 +311,11 @@ export async function correctFinding({ root, config, started, number, auto, drop
       const url = await outside.checkout(FACTORY, checkout);
       const finish = async ({ patch, texts }) => {
         await writeFile(join(folder, "correction.patch"), patch);
-        if (auto) correction.ready = { folder: basename(folder), texts };
-        else Object.assign(correction, await send({ patch, checkout, folder, id, texts }, outside));
+        // Kept whatever becomes of its sending: what failed there is tried again, without making it again.
+        correction.ready = ready ?? { folder: basename(folder), texts };
+        if (auto) return;
+        Object.assign(correction, await send({ patch, checkout, folder, ready: correction.ready, keep }, outside));
+        delete correction.ready;
       };
       if (ready) {
         await finish({ texts: ready.texts,
@@ -380,9 +383,11 @@ export async function correctFinding({ root, config, started, number, auto, drop
     } catch (error) {
       correction.stopped = oneLine(error.message, 1000);
       // It costs nothing to open it again, but for one that has to be made again.
-      if (ready && /git apply failed/.test(error.message)) {
+      correction.ready ??= ready;
+      if (correction.ready && /git apply failed/.test(error.message)) {
         correction.stopped = "The factory's code changed since this correction was prepared: it must be made again.";
-      } else if (ready) correction.ready = ready;
+        delete correction.ready;
+      }
     } finally {
       await rm(checkout, { recursive: true, force: true });
     }
@@ -420,13 +425,21 @@ async function writeFact({ costs, folder, hide, checkout, url, limits, finding }
   return { patch, texts: factTexts({ finding, title: answer.title, entry, proof, model: modelName(log) }) };
 }
 
-async function send({ patch, texts: { title, commit: message, body }, checkout, folder, id }, outside) {
+/**
+ * Opens the pull request of the correction that is `ready`. `keep` saves it with each commit made for it: the branch
+ * can have it when only what follows failed, and another try must not open a second pull request.
+ */
+async function send({ patch, checkout, folder, ready, keep }, outside) {
+  const { title, commit: message, body } = ready.texts;
   const bodyFile = join(folder, "pull-request.md");
   await writeFile(bodyFile, body);
   const commit = await outside.makeCommit({ checkout, fix: patch, message });
+  const earlier = ready.commits ?? [];
+  ready.commits = [...earlier, commit];
+  await keep();
   const { base, problem } = await outside.checkBase({ checkout, commit });
   if (problem) throw new Error(problem);
   const { url, unassigned } = await outside.sendPullRequest({ checkout, repository: FACTORY, commit, base, title,
-    bodyFile, branch: `factory-correction-${id}` });
+    bodyFile, earlier, branch: `factory-${ready.folder}` });
   return { url, ...unassigned && { unassigned } };
 }

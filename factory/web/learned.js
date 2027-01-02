@@ -54,7 +54,11 @@ export function drawLearned(root, data, { el, explain, ask, correct }) {
     const drop = act(correction?.ready ? "I do not want it" : "Leave it out", { ...it, drop: true });
     const already = act("It is corrected already", { ...it, drop: true, corrected: true });
     if (!correctable) return ["The factory cannot correct this one by itself.", already, drop];
-    if (correction?.ready) return ["Its change is ready and proven.", act("Open its pull request", it, true), drop];
+    if (correction?.ready) {
+      return [`Its change is ready and proven${correction.stopped
+        ? `, but its pull request could not be opened: ${correction.stopped}` : "."}`,
+      act("Open its pull request", it, true), drop];
+    }
     return [correction?.stopped && `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`,
       act((correction && "Try again") || (rule ? "Propose it for the knowledge base" : "Correct it"), it, true),
       already, drop];

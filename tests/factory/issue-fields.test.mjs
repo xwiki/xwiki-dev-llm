@@ -46,9 +46,9 @@ test("only released versions can be affected", async () => {
 });
 
 /** A JIRA with one issue. */
-function jira({ versions = ["2.0"], ignores = false, refusesLinks = 0 } = {}) {
+function jira({ versions = ["2.0"], ignores = false, refusesLinks = 0, links = [] } = {}) {
   const fields = { issuetype: { name: "Bug" }, versions: versions.map((name) => ({ name })), labels: ["a"],
-    issuelinks: [] };
+    issuelinks: links };
   const sent = [];
   let refusals = refusesLinks;
   const request = async (url, { method, headers, body }) => {
@@ -61,7 +61,9 @@ function jira({ versions = ["2.0"], ignores = false, refusesLinks = 0 } = {}) {
     const data = JSON.parse(body);
     sent.push([method, url.replace(/.*\/2\//, ""), data]);
     if (data.fields && !ignores) Object.assign(fields, data.fields);
-    if (data.type) fields.issuelinks.push({ inwardIssue: data.inwardIssue });
+    // An issue only shows the other end.
+    const { type, inwardIssue, outwardIssue } = data;
+    if (type) fields.issuelinks.push({ type, ...inwardIssue.key === "BLOG-1" ? { outwardIssue } : { inwardIssue } });
     return new Response(null, { status: 204 });
   };
   return { sent, go: (changes) => correctIssue("BLOG-1", changes, { token: "secret", request }) };
@@ -79,6 +81,19 @@ test("the corrections are sent in the form JIRA wants, and not twice after a fai
     ["POST", "issueLink",
       { type: { name: "Causality" }, inwardIssue: { key: "BLOG-9" }, outwardIssue: { key: "BLOG-1" } }],
   ]);
+});
+
+test("a link of another kind or in the other direction does not count as the one wanted", async () => {
+  const related = { type: { name: "Related" }, outwardIssue: { key: "BLOG-9" } };
+  const reversed = { type: { name: "Duplicate" }, inwardIssue: { key: "BLOG-9" } };
+  const there = { type: { name: "Duplicate" }, outwardIssue: { key: "BLOG-9" } };
+  const sends = async (relation, ...links) => {
+    const { sent, go } = jira({ links });
+    await go([{ field: "link", relation, key: "BLOG-9", text: "New link." }]);
+    return sent.length;
+  };
+  assert.deepEqual([await sends("duplicates", related), await sends("duplicates", reversed),
+    await sends("duplicates", there), await sends("relates to", reversed)], [1, 1, 0, 0]);
 });
 
 test("a field that someone changed meanwhile is left alone, and a change that JIRA drops is told", async () => {

@@ -199,6 +199,12 @@ test("the other issues are closed after the one of the run, or told as left to d
   await closeOthers(done.run, done.world);
   assert.deepEqual(done.seen.corrected.map(([key, changes]) => [key, changes.at(-1).to]), [["BLOG-2", ["Solved By"]]]);
   assert.equal(done.saved().also[0].closed, true);
+  // Someone closed it in another way: a later backport does not change it either.
+  const theirs = await prepared(t, {}, { data: structuredClone(data), readClosing: async (key) =>
+    ({ now: key === "BLOG-1" ? SOLVED : { ...FIELDS, resolution: ["Won't Fix"] } }) });
+  await closeOthers(theirs.run, theirs.world);
+  await closeOthers(theirs.run, theirs.world);
+  assert.deepEqual(theirs.seen.corrected, []);
   const open = await prepared(t, {}, { data: { ...structuredClone(data), after: {} }, readClosing });
   await closeOthers(open.run, open.world);
   assert.deepEqual(open.record.data.after.notes, ["Close BLOG-2 as Solved By BLOG-1, once BLOG-1 is closed."]);
