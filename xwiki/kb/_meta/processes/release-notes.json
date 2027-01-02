@@ -53,7 +53,8 @@
         "Why doesn't the text I write in a release note page appear as a new entry in New and Noteworthy?",
         "How are release note pages and their entry pages laid out in the wiki, and what objects does each carry?",
         "How is a version like 18.8.0-rc-1 turned into a release note page name?",
-        "Why does a bugfix release note show a list of JIRA issues instead of entries?"
+        "Why does a bugfix release note show a list of JIRA issues instead of entries?",
+        "What does the qaValidation field on a release note page record, and what values can it take?"
       ],
       "aliases": [
         "ReleaseNoteClass",
@@ -100,17 +101,17 @@
       "servers/jira.md",
       "servers/index.md",
       "processes/release.md",
-      "processes/security-policy.md"
+      "processes/manual-qa-validation.md"
     ],
     "applies-to": []
   },
-  "source_hash": "145692fded4645343ea49ba325a5b601ee195b8a45e1b825209a32e65e9834c7",
+  "source_hash": "a9aace23af902d3ab15fa1e1c07a20d999495baf81c66d5c20e5c8852b44b026",
   "file_hash": "33f6e1333cc0a46698b1662c4ed675f2cfa12927a3411511995bd7dfe625b5d2",
   "section_hashes": {
     "Release notes and the documentation fields of an issue": "d6c4528a4b197b439755fc0cb8e6d4ce6472cd5e910a90c6238c6d7eed937aa5",
     "The two JIRA fields": "9f59d644d4d8a7ca603b6fd2a707ce6cad0998264bd02a8b8288546b699666ac",
     "Extensions not bundled in XWiki Standard": "f185dcef2116d514352d31d09179c96761bfe6526bebf6ae1c45f68ad2ce5768",
-    "How a release note is stored": "6cc8e2bb8b18a7fa178d0e0b98abf8c0fe1d9afd5f805300b1c84eeed17b9768",
+    "How a release note is stored": "fac349184ae73583291b3b1cc911d97937f817120c55ce6a7a7905e2b31a96ae",
     "The REST endpoints (since Release Notes Application 2.7)": "92c5f674fd5d6df1ea8eb235bc5d44803aaaa4c9847c7df824fe451fd5fe5af1",
     "Writing an entry": "9cb17faddddf7d6fb066160936efea892bc02257120e0a26006a6e58620c75a5",
     "Access": "b3f3539a1de88a4f1169274000e6eff1c0e4955022b4b9762767f7437f247ba5"
