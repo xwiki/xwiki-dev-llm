@@ -155,7 +155,7 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
 /** The browser test that `changes` touch and that would not run, as `functionalTests` does not name it. */
 export function problemWithUnnamed(changes, functionalTests) {
   const isNamed = (path) => functionalTests.some(({ select }) =>
-    select.includes(path.split("/").at(-1).replace(".java", "")));
+    browserClassOf(select.split("#")[0]) === browserClassOf(path.split("/").at(-1).replace(".java", "")));
   const missing = changes.find(({ path, status }) => status !== "D" && /IT\.java$/.test(path)
     && !/AllIT\.java$/.test(path) && !isNamed(path));
   return missing && `You changed ${missing.path}: name it in functionalTests.`;
@@ -398,6 +398,9 @@ const failed = ({ state }) => state === "failed" || state === "error";
 const errorsOf = (output) => [...new Set(javaFailures(output)), sourceErrors(output)].filter(Boolean).join("\n")
   || output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 40).join("\n");
 
+/** How many tests of a build passed: one that is skipped says nothing. */
+const passedIn = ({ reports }) => reports.filter(({ state }) => state === "passed").length;
+
 const describe = (result) => `${named(result)}: ${result.type} ${result.message}`;
 /** The name of a test in what describe() writes. */
 export const testOf = (text) => text.split(": ")[0];
@@ -406,16 +409,18 @@ const firstLineOf = (text) => text.split("\n")[0].trim();
 
 /**
  * What is wrong with a build where everything must pass; undefined when nothing is. `mayBeSilent` is true when it can
- * report no test, as one of modules made with Node.js alone, which fails when one of theirs does.
+ * report no test, as one of modules made with Node.js alone, which fails when one of theirs does. `hasOlder` is true
+ * when it went on after tests that are not in `reports`, as they fail without the change too: Maven names them.
  */
-export function problemWithBuild({ code, reports, output, uncovered = [] }, wanted, mayBeSilent = false) {
+export function problemWithBuild({ code, reports, output, uncovered = [] }, wanted, mayBeSilent = false,
+  hasOlder = false) {
   const red = reports.filter(failed);
   if (red.length > 0) {
     const cause = red.some(({ state }) => state === "error") && output.match(/^Caused by: .*$/gm)?.at(-1);
     return `Tests fail:\n${red.slice(0, 10).map(describe).join("\n")}${cause ? `\n${cause.slice(0, 1000)}` : ""}`;
   }
   // A timeout of Surefire is in no report, and does not stop a build that was told to go on.
-  if (code !== 0 || javaFailures(output).length > 0) return `The build fails:\n${errorsOf(output)}`;
+  if (code !== 0 || (!hasOlder && javaFailures(output).length > 0)) return `The build fails:\n${errorsOf(output)}`;
   if (uncovered.length > 0) {
     return `Too little is covered by tests:\n${uncovered.map(({ module, why }) => `${module}: ${why}`).join("\n")}`;
   }
@@ -517,7 +522,7 @@ export async function buildDependents(name, modules, runner = run) {
   const unclear = (red.length === 0 && javaFailures(output).length > 0)
     || scripts.some((one) => !isNamed(one.name));
   return { log: `\n===== mvn ${args.join(" ")} =====\n\n${output}`,
-    count: reports.filter(({ state }) => state === "passed").length,
+    count: passedIn({ reports }),
     // judgeDependents() has the name of a test before the first ": ".
     red: [...red, ...scripts.map((one) => one.name).filter(isNamed)
       .map((one) => `${one.replaceAll(": ", " ")}: a JavaScript test`)],
@@ -708,7 +713,8 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * that fail, when none of their failures is in a test of the bug or in one of `newTests`, from
  * newFunctionalTests(): whether they are its fault is only known by a run without it. `scripts`
  * comes from scriptModules(): its packages are built first. When JavaScript tests fail that are not `knownRed`, to fail
- * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out, as are the
+ * without the change too, `redScripts` are their names, as `redTests` are those of the unit tests that fail. The Java
+ * tests of `knownRed` are left out, as are the
  * quality checks of their modules; `redCheck` is the one that stopped the build of these modules. Without
  * `modules`, only functional tests changed, and the unit tests have nothing to say. With `mayBeSilent`, a build without
  * any unit test is accepted, and told.
@@ -737,9 +743,14 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   }
   if (modules.length > 0) say("Verify: build, unit tests and quality checks…");
   // A JavaScript test that fails would stop the build before the other checks and the modules that come next.
-  const goesOn = scripts?.packages.length > 0 || scripts?.only ? ["-Dmaven.test.failure.ignore=true"] : [];
+  // So would an older test that fails without the change too.
+  const goesOn = scripts?.packages.length > 0 || scripts?.only || knownRed.length > 0
+    ? ["-Dmaven.test.failure.ignore=true"] : [];
   const unit = modules.length === 0 ? { code: 0, output: "", reports: [], unmeasured: [] }
     : await build(["-Plegacy,quality", ...goesOn, ...target], "surefire");
+  const isOlder = (one) => failed(one) && knownRed.includes(named(one));
+  const older = unit.reports.filter(isOlder).map(named);
+  unit.reports = unit.reports.filter((one) => !isOlder(one));
   const failures = scriptFailures(unit.output);
   const redScripts = failures.map((one) => one.name);
   const added = failures.filter((one) => !knownRed.includes(one.name));
@@ -754,8 +765,9 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   const scriptProof = proofTests.filter(inScript);
   // A module whose bug shows in a browser can have no unit test.
   const problem = problemWithBuild(unit, unitProof,
-    scripts?.only || modules.length === 0 || mayBeSilent || proofTests.some(inBrowser));
-  if (problem) return { problem, log, checks, notRun };
+    scripts?.only || modules.length === 0 || mayBeSilent || proofTests.some(inBrowser), older.length > 0);
+  if (problem) return { problem, redTests: unit.reports.filter(failed).map(named), log, checks, notRun };
+  if (older.length > 0) checks.push(`These unit tests fail without the change too: ${older.join(", ")}.`);
   if (scriptProof.length > 0) {
     say("Verify: the JavaScript test of the bug…");
     const proof = await runScriptTests(name, scriptProof, runner);
@@ -765,9 +777,9 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
       notRun };
   }
   const ran = scripts?.only ? `the ${redScripts.length > 0 ? "other " : ""}JavaScript tests`
-    : `${unit.reports.length} unit tests`;
+    : `${passedIn(unit)} unit tests`;
   const isNew = unitProof.length + scriptProof.length > 0;
-  if (modules.length > 0 && unit.reports.length === 0 && !scripts?.only) {
+  if (modules.length > 0 && passedIn(unit) === 0 && !scripts?.only) {
     checks.push("To look at: the build and its quality checks pass, but no unit test ran.");
   } else if (modules.length > 0) {
     checks.push(`Build, quality checks and ${ran} pass${isNew ? ", the new ones included" : ""}${
@@ -819,11 +831,11 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
       if (!proven || ofTest.length === 0 || ofTest.some(isAdded)) return { problem, log, checks, notRun };
       unsure.push({ module, select, problem, tests: ofTest.map(describe),
         touched: testModules.length > 0 || proof.length > 0,
-        passed: result.reports.filter(({ state }) => state === "passed").length });
+        passed: passedIn(result) });
       continue;
     }
     checks.push(`Functional test ${select} passes${tries > 1 ? " on the second try only" : ""} (${
-      result.reports.length} tests${proof.length > 0 ? ", that of the bug included" : ""}).${result.older.length > 0
+      passedIn(result)} tests${proof.length > 0 ? ", that of the bug included" : ""}).${result.older.length > 0
       ? ` These older ones fail without the change too: ${result.older.join(", ")}.` : ""}`);
   }
   if (users && alone) {

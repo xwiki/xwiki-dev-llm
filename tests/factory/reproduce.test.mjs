@@ -54,6 +54,16 @@ test("tests judged elsewhere may fail too, one by one or as a class", () => {
   assert.equal(problem([{ class: CLASS }]), undefined);
 });
 
+test("a test of a nested class is judged elsewhere as those of its file", () => {
+  const nested = testcase("added", FAILURE).replace(/classname="([^"]+)"/, 'classname="$1$Inner"');
+  const text = report(testcase("delete", FAILURE), nested);
+  const beside = { ...TEST, method: "added" };
+  assert.match(judge(text).problem, /^Other tests fail too/);
+  const reds = (others) => judgeRed([TEST], { code: 0, reports: readReports(text), output: "" }, others).problem;
+  assert.deepEqual([reds([beside]), reds([{ ...beside, method: undefined }])], [undefined, undefined]);
+  assert.match(reds([{ ...beside, method: "other" }]), /^Other tests fail too/);
+});
+
 test("a parameterized test counts when one of its parameter sets fails", () => {
   const cases = [testcase("delete(String)[1]"), testcase("delete(String)[2]", FAILURE), testcase("delete{String}[3]")];
   assert.equal(judge(report(...cases)).failures.length, 1);
@@ -123,6 +133,18 @@ test("the new test runs twice: with the others, then alone", async () => {
     [common, [...common, `-Dtest=${TEST.class}#delete`, "-Dsurefire.failIfNoSpecifiedTests=false"]]);
   assert.match((await play(red, report(testcase("delete")))).verdict.problem, /second run, alone: .*it passed/);
   assert.equal((await play(report(testcase("delete")))).builds.length, 1);
+});
+
+test("a unit test meets a deliberate mistake that is in another module", async () => {
+  const builds = [];
+  const runner = async (program, args) => {
+    if (args[5].includes("mvn")) builds.push(args.slice(7).join(" "));
+    const text = args[5].includes("mvn") ? "" : report(testcase("delete", FAILURE));
+    return { code: 0, stdout: Buffer.from(text), stderr: "" };
+  };
+  const { failures } = await checkRed("box", [TEST], { alone: true, mistake: { changed: ["code"] } }, runner);
+  assert.equal(failures.length, 1);
+  assert.ok(builds.length === 2 && builds.every((one) => / -pl code,application-blog-ui( |$)/.test(one)));
 });
 
 test("the class of a test with a browser runs whole, twice, once its page objects are built", async () => {

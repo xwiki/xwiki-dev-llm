@@ -56,6 +56,8 @@ test("every way to weaken a check is refused", () => {
     [[change("Jenkinsfile")], /cannot change/],
     [[change(".github/workflows/ci.yml")], /cannot change/],
     [[change(IT)], /name it in functionalTests/, { functionalTests: [] }],
+    [[change(IT)], /name it in functionalTests/,
+      { functionalTests: [{ module: "x", select: "AllIT$NestedSubBlogCategoriesIT" }] }],
     [[], /shows in the UI/, { functionalTests: [] }],
     [[], /Not a module/, { functionalTests: [{ module: "../x", select: "A" }] }],
     [[], /Not a test/, { functionalTests: [{ module: "x", select: "A -Dy" }] }],
@@ -138,6 +140,35 @@ test("a build counts only when it passes, with the proof of the bug among its te
   assert.match(problemWithBuild({ code: 1, reports: [setup], output: "Caused by: a\nx\nCaused by: b\n" }, []),
     /setup\nCaused by: b$/);
   assert.match(problemWithBuild({ code: 0, reports: [], output: "" }, []), /No test ran/);
+});
+
+test("an older unit test that fails without the change too is left out, and nothing else is", async () => {
+  const red = (name) => `<testcase name="${name}" classname="a.T"><failure message="m" type="t"></failure></testcase>`;
+  const green = '<testcase name="delete" classname="a.ManagePageTest"/>';
+  const play = async (reports, knownRed, code = 0) => {
+    const builds = [];
+    const runner = async (program, args) => {
+      const isBuild = args[5].includes("mvn");
+      if (isBuild) builds.push(args.slice(7).join(" "));
+      const output = isBuild ? "[INFO] --- surefire:3:test (default-test) @ a ---\n[ERROR] There are test failures."
+        : /reports/.test(args[5]) ? reports : "";
+      return { code: isBuild ? code : 0, stdout: Buffer.from(output), stderr: "" };
+    };
+    return { builds, ...await verify("box", { modules: ["a"], proofTests: WANTED, functionalTests: [], alone: true,
+      say: () => {}, knownRed }, runner) };
+  };
+  const first = await play(green + red("old"), undefined, 1);
+  assert.deepEqual([first.redTests, first.builds[0].includes("failure.ignore")], [["a.T#old"], false]);
+  const skipped = '<testcase name="later" classname="a.T"><skipped/></testcase>';
+  const next = await play(green + skipped + red("old"), ["a.T#old"]);
+  assert.deepEqual([next.problem, next.builds[0].includes("failure.ignore")], [undefined, true]);
+  assert.match(next.checks[0], /^These unit tests fail without the change too: a\.T#old\.$/);
+  assert.match(next.checks[1], / 1 unit tests pass/);
+  assert.match((await play(green + red("old") + red("new"), ["a.T#old"])).problem, /^Tests fail:\na\.T#new/);
+  assert.match((await play(green + red("old"), ["a.T#old"], 1)).problem, /^The build fails/);
+  // The test of the bug must pass, whatever it did before.
+  assert.match((await play(red("x") + red("delete").replace("a.T", "a.ManagePageTest"),
+    ["a.T#x", "a.ManagePageTest#delete"])).problem, /did not run: a\.ManagePageTest#delete/);
 });
 
 test("a red functional test is tried twice, and the second result is told apart", async () => {

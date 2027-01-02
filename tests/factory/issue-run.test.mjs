@@ -2460,6 +2460,47 @@ test("a quality check of functional tests is only blamed on the fix when it diff
   assert.equal(seen.quality.length, 2);
   assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed),
     [undefined, undefined, ["the enforcer check of functional tests"]]);
+  // A later change can break the same check.
+  assert.equal(saved().knownRed, undefined);
+});
+
+/** Puts these modules in the checkout of the run. */
+function havePoms(...modules) {
+  for (const module of modules) {
+    mkdirSync(join(root, "runs", KEY, "checkout", module), { recursive: true });
+    writeFileSync(join(root, "runs", KEY, "checkout", module, "pom.xml"), "<project/>");
+  }
+}
+
+test("an older unit test of a large repository is only blamed on the fix when it passes without it", async () => {
+  const red = (...redTests) => ({ problem: "Tests fail", checks: [], log: "", redTests });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  havePoms(".", "application-blog-ui");
+  const { seen, go } = accepted({ config, fixes: [FIX, FIX],
+    verified: [red("b.C#old", "b.C#new"), red("b.C#old"), GREEN] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*Tests fail/);
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["b.C#old"]]);
+});
+
+test("the bug can be proven beside an older unit test of a large repository that fails without it too", async () => {
+  const red = (name) => ({ problem: `Other tests fail too: ${name}.`, unexpected: [name], log: "" });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  havePoms(".", "application-blog-ui");
+  const { seen, go } = accepted({ config, sessions: [{ answer: REPRODUCED }, { answer: REPRODUCED }],
+    verdicts: [red("b.C#new"), red("b.C#old"), RED] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[2], /Other tests fail too: b\.C#new/);
+  assert.deepEqual(seen.reds.map(({ knownRed }) => knownRed), [undefined, undefined, ["b.C#old"]]);
+});
+
+test("a new test with a browser that no one ran without the fix is told", async () => {
+  const it = change("blog-test/blog-test-docker/src/test/it/org/BlogCategoriesIT.java", "M",
+    { grows: true, added: ["    @Test", "    void provesNothing(TestUtils setup)", "    {"] });
+  const { go } = accepted({ fixes: [[...FIX, it]] });
+  assert.equal(await go(), 0);
+  assert.ok(saved().stages.fix.result.checked.checks.some((one) =>
+    /^Not run without the fix, so they may not test it: .*BlogCategoriesIT\.java\.$/.test(one)));
 });
 
 test("a fix that Claude leaves as it is stops when it fails in the same way again", async () => {
