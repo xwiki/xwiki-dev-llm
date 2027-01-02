@@ -84,7 +84,9 @@ function lineOf(runs) {
     // Why it had a full review, or would have without what the operator left out, and whether they had it changed.
     reasons, spared, asked: last.review?.asked?.length > 0,
     advice: runs.flatMap(({ advice = [] }) => advice),
-    merge: after?.merge, openedAgain: after?.openedAgain, redAfter: (after?.failures ?? []).length > 0,
+    // The pull request of a private fix is in another one.
+    repository: last.repository, merge: after?.merge, openedAgain: after?.openedAgain,
+    redAfter: (after?.failures ?? []).length > 0,
   };
 }
 
@@ -102,8 +104,7 @@ export async function report({ root, now = Date.now, fateOf = readFate }) {
   const lines = await Promise.all((await readRuns(root)).map(async (runs) => {
     const line = lineOf(runs);
     if (!line.merge) return line;
-    const repository = line.url.split("/").slice(3, 5).join("/");
-    const { place, merge, openedAgain } = line;
+    const { place, merge, openedAgain, repository = line.url.split("/").slice(3, 5).join("/") } = line;
     const key = place ? undefined : line.key;
     return { ...line, fate: await fateOf({ repository, key, merge, openedAgain }).catch(() => undefined) };
   }));

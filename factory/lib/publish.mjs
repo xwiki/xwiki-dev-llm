@@ -98,15 +98,22 @@ export const wouldNotify = (text) => quiet(text) === text ? undefined
   : "GitHub would notify someone or link an unrelated pull request: put each `@name` and `#123` in backticks.";
 
 /**
- * Makes the commit of the fix without touching the files of `checkout`. The fix applies to the commit checked out
- * there, which is also the parent, unless `parent` is an earlier commit of the same fix. The author is the operator, as
- * git knows them. Resolves to its id.
+ * Has `commit` in the clone of `checkout`: the clone may have been made again since the commit was pushed, and git
+ * drops one that no branch there names. `from` is where it was pushed.
  */
-export async function makeCommit({ checkout, fix, message, parent = "HEAD" }, runner = run) {
+async function bring({ checkout, commit, from = "origin" }, runner) {
+  const known = await runner("git", ["cat-file", "-e", `${commit}^{commit}`], { cwd: checkout });
+  if (known.code !== 0) await git(checkout, ["fetch", "--quiet", from, commit], { timeout: 600_000 }, runner);
+}
+
+/**
+ * Makes the commit of the fix without touching the files of `checkout`. The fix applies to the commit checked out
+ * there, which is also the parent, unless `parent` is an earlier commit of the same fix, which is in `from`. The author
+ * is the operator, as git knows them. Resolves to its id.
+ */
+export async function makeCommit({ checkout, fix, message, parent = "HEAD", from }, runner = run) {
   const text = async (args, options = {}) => (await git(checkout, args, options, runner)).toString().trim();
-  // The clone may have been made again since the parent was pushed.
-  const known = await runner("git", ["cat-file", "-e", `${parent}^{commit}`], { cwd: checkout });
-  if (known.code !== 0) await git(checkout, ["fetch", "--quiet", "origin", parent], { timeout: 600_000 }, runner);
+  await bring({ checkout, commit: parent, from }, runner);
   const tree = await withIndex(checkout, async (index) => {
     await index.put("HEAD", fix);
     return index.tree();
@@ -121,10 +128,11 @@ export async function makeCommit({ checkout, fix, message, parent = "HEAD" }, ru
 }
 
 /**
- * Whether the fix still merges into the main branch as it is now. Resolves to the problem, if any, and to the main
- * branch's name.
+ * Whether the fix still merges into the main branch as it is now. Its `commit` is in `from` once it was sent. Resolves
+ * to the problem, if any, and to the main branch's name.
  */
-export async function checkBase({ checkout, commit }, runner = run) {
+export async function checkBase({ checkout, commit, from }, runner = run) {
+  await bring({ checkout, commit, from }, runner);
   await git(checkout, ["fetch", "--quiet", "origin"], { timeout: 600_000 }, runner);
   const head = (await git(checkout, ["ls-remote", "--symref", "origin", "HEAD"], {}, runner)).toString();
   const base = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(head)?.[1];
@@ -328,11 +336,11 @@ export async function askPublish({ term, record, repository, agreed = false, ref
 }
 
 /** Makes the commit of the fix, kept before it is sent, so that a run stopped in between finds the same one. */
-export async function keepCommit({ record, checkout, fix, message }, outside) {
+export async function keepCommit({ record, checkout, fix, message, from }, outside) {
   const { publish } = record.data;
   if (publish.message === message && publish.of === publish.fix) return;
   if (publish.commit) publish.earlier = [...publish.earlier ?? [], publish.commit];
-  publish.commit = await outside.makeCommit({ checkout, fix, message, parent: publish.commits?.at(-1) });
+  publish.commit = await outside.makeCommit({ checkout, fix, message, parent: publish.commits?.at(-1), from });
   publish.message = message;
   publish.of = publish.fix;
   await record.save();

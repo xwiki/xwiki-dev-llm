@@ -26,6 +26,8 @@ const ADVISORY = [
     file: "advisory-products.txt", rows: 5 },
 ];
 
+const remoteOf = ({ fork }) => fork && `https://github.com/${fork}.git`;
+
 /** How the commit of the run starts. The title of a confidential issue is for nobody else. */
 const opens = (data) => data.secret.restricted ? { start: startOf(data), hidden: data.title }
   : { start: headline(data) };
@@ -170,7 +172,7 @@ export async function publishPrivately({ term, record, config }, outside) {
     if (choice !== "go") return choice;
     term.step("Publish: making the commit…");
     const previous = publish.commits?.at(-1);
-    await keepCommit({ record, checkout, fix, message: texts.commit }, outside);
+    await keepCommit({ record, checkout, fix, message: texts.commit, from: remoteOf(advisory ?? {}) }, outside);
     const { base, problem } = await outside.checkBase({ checkout, commit: publish.commit });
     if (problem && !previous) return "conflict";
     if (!advisory) {
@@ -190,7 +192,7 @@ export async function publishPrivately({ term, record, config }, outside) {
     publish.advisory.fork = await outside.openFork({ repository, id: publish.advisory.id, base });
     await record.save();
     const { fork } = publish.advisory;
-    const remote = `https://github.com/${fork}.git`;
+    const remote = remoteOf(publish.advisory);
     term.step("Publish: sending the commit to the private fork…");
     if (previous) {
       await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous, earlier: notSent(publish),
@@ -200,7 +202,8 @@ export async function publishPrivately({ term, record, config }, outside) {
       await writeFile(bodyFile, `${bodyOf(data, own, texts.commit)}\n`);
       const { url } = await outside.sendPullRequest({ checkout, repository: fork, remote, commit: publish.commit,
         branch: key, base, earlier: publish.earlier, title: texts.commit.split("\n")[0], bodyFile });
-      Object.assign(publish, { url, message: texts.commit });
+      // What the fix is merged with: the message of a correction only says what it corrects.
+      Object.assign(publish, { url, message: texts.commit, first: texts.commit });
     }
     await keepSent(record);
     await record.save();
@@ -227,10 +230,10 @@ async function merge({ term, record }, outside) {
   const { publish } = data;
   const checkout = record.path("checkout");
   const commit = publish.commits.at(-1);
-  publish.message ??= await readFile(record.path(COMMIT.file), "utf8");
-  const { base } = await outside.checkBase({ checkout, commit });
+  const remote = remoteOf(publish.advisory);
+  const { base } = await outside.checkBase({ checkout, commit, from: remote });
   // A message that they edited before is kept.
-  await writeFile(record.path(MERGE.file), publish.message, { flag: "wx" }).catch((error) => {
+  await writeFile(record.path(MERGE.file), publish.first, { flag: "wx" }).catch((error) => {
     if (error.code !== "EEXIST") throw error;
   });
   for (;;) {
@@ -244,7 +247,7 @@ async function merge({ term, record }, outside) {
     term.step(`Merging the fix into ${base}…`);
     try {
       const landed = await outside.land({ checkout, branch: base, commit, message: texts.commit,
-        from: { remote: `https://github.com/${publish.advisory.fork}.git`, branch: data.key } });
+        from: { remote, branch: data.key } });
       if (landed.conflict) return "conflict";
       publish.message = texts.commit;
       publish.ended = "merged";

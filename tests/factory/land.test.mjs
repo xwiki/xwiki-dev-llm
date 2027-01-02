@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { land } from "../../factory/lib/land.mjs";
+import { checkBase, makeCommit } from "../../factory/lib/publish.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
 
 let folder;
@@ -89,4 +90,21 @@ test("the same change under another name is told, and a push that is refused too
     ? { code: 1, stdout: "", stderr: "remote: Permission denied" } : run(command, args, options)), /Permission denied/);
   push("a", "new\n", "By hand");
   await assert.rejects(merge(), /has the change already, in a commit that is not named/);
+});
+
+test("a private commit that git dropped from the clone is read again from its fork", async () => {
+  git(checkout, "checkout", "-q", "--detach", "origin/main");
+  writeFileSync(join(checkout, "a"), "private\n");
+  const fix = Buffer.from(`${git(checkout, "diff")}\n`);
+  git(checkout, "checkout", "-q", "--", "a");
+  const mine = await makeCommit({ checkout, fix, message: "BLOG-1: One\n" });
+  git(checkout, "push", "-q", fork, `${mine}:refs/heads/BLOG-2`);
+  const drop = () => git(checkout, "gc", "-q", "--prune=now");
+  drop();
+  // It is no conflict.
+  await assert.rejects(checkBase({ checkout, commit: mine }));
+  assert.deepEqual(await checkBase({ checkout, commit: mine, from: fork }), { base: "main", problem: "" });
+  drop();
+  const next = await makeCommit({ checkout, fix, message: "BLOG-1: Two\n", parent: mine, from: fork });
+  assert.equal(git(checkout, "rev-parse", `${next}^`), mine);
 });
