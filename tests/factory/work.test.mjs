@@ -9,7 +9,7 @@ import {
 import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
   approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, problemWithTexts,
-  readDescribed, readOwn, readWorks, sayInWork, sendFromWork, toApprove,
+  readDescribed, readOwn, readWorks, sayInWork, sendFromWork, toApprove, waitInWork,
 } from "../../factory/lib/work.mjs";
 import { publicOf } from "../../factory/lib/run/world.mjs";
 import { startsOf } from "../../factory/web/work.js";
@@ -105,6 +105,24 @@ test("one session answers the operator again and again, with what changed meanwh
   const [work] = await readWorks(root);
   assert.deepEqual([work.rounds.length, isClaudesTurn(work), work.costUsd], [3, false, 3]);
   assert.equal(existsSync(join(root, "waiting", "work", "on-gh-x-y-3", "checkout")), false);
+});
+
+test("a page left open does nothing with an answer that is no longer the last one", async () => {
+  const outside = world([answer([text({ text: "Old" })], { approve: true }),
+    answer([text({ on: TOPIC, text: "New" })])]);
+  await say("Review it");
+  await goOn(outside);
+  await say("Ask on the forum instead");
+  await goOn(outside);
+  const old = { id: PULL, shown: 1 };
+  for (const act of [() => postFromWork(root, { ...old, texts: [{ number: 1, text: "Old" }] }, outside),
+    () => approveFromWork(root, old, outside), () => sendFromWork(root, old, outside),
+    () => waitInWork(root, old, outside), () => sayInWork(root, { ...old, words: "And?" }, 0)]) {
+    await assert.rejects(act(), /something came since what you read here/);
+  }
+  assert.deepEqual([outside.seen.posted, (await readWorks(root))[0].rounds.length], [[], 2]);
+  await postFromWork(root, { ...old, shown: 2, texts: [{ number: 1, text: "New" }] }, outside);
+  assert.deepEqual(outside.seen.posted, [[TOPIC, "", "New"]]);
 });
 
 test("Claude can write an answer in a topic that the conversation did not have", async () => {

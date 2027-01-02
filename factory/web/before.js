@@ -21,7 +21,9 @@ function fromWork(work, waiting) {
   const card = { page: workPage(id), title: plain(title), since: Date.parse(at), column: pull ? "review" : "idea",
     kind: (pull && (KEYED.test(title) ? "Pull request" : "No issue")) || (kind === "topic" ? "Forum topic" : "Issue"),
     link: { label, url }, status: "running", says: progressOf(work)[0] };
-  if (["merged", "closed"].includes(watch?.state)) return { ...card, status: "done", over: watch.state, id, says: "" };
+  if (["merged", "closed"].includes(watch?.state) && (!watch.goesOn || work.settled)) {
+    return { ...card, status: "done", over: watch.state, id, says: "" };
+  }
   if (state === "working") return card;
   if (state === "queued") return { ...card, status: "queued" };
   if (state === "stopped") {

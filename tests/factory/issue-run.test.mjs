@@ -348,7 +348,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.shown.push(findings.map(({ title }) => title));
       return comments.shift() ?? "";
     },
-    operator: async () => "Op",
+    operator: async () => "Op", readAccount: async () => "op",
     trackerUser: async () => seen.me ?? me,
     keepTrackerUser: async (key, name) => {
       seen.me = name;
@@ -4414,6 +4414,40 @@ test("a comment that asks for nothing asks nothing of the operator, and one with
   assert.deepEqual(saved().respond.last.map(({ decision }) => decision), ["none"]);
   rmSync(join(root, "runs"), { recursive: true });
   assert.equal(await accepted(says({ needsYou: "Is it what you want?" })).go(), 3);
+});
+
+test("the session that answers knows which comments the operator wrote", async () => {
+  const mine = { ...COMMENT, id: "comment-8", author: "ann", body: "It is on purpose" };
+  const none = decide("none", { needsYou: "" });
+  const bob = { ...COMMENT, author: "bob" };
+  const { seen, outside, go } = accepted({ pulls: [{ comments: [bob, mine] }, { comments: [bob, mine] }],
+    judged: [[none, { ...none, number: 2 }]] });
+  let asked = 0;
+  // It is read again when GitHub does not say who the operator is.
+  outside.readAccount = async () => {
+    asked += 1;
+    if (asked === 1) throw new Error("no network");
+    return "ann";
+  };
+  assert.equal(await go(), 0);
+  assert.deepEqual([asked, seen.judged.length, seen.replies], [2, 1, []]);
+  const items = seen.judged[0].split(/^(?= *\{$)/m).filter((one) => one.includes('"author"'));
+  assert.deepEqual(items.map((one) => [/"author": "(\w+)"/.exec(one)[1], one.includes('"yours": true')]),
+    [["bob", false], ["ann", true]]);
+});
+
+test("an issue that the factory created again after a stop is not offered twice", async () => {
+  const red = { checks: [JENKINS] };
+  const older = { ...PROPOSED, project: "" };
+  const stopped = accepted({ pulls: [red, red], judged: [[decide("separate", { issues: [older] })]], says: ["c"],
+    reviews: ["a", () => {
+      throw new Error("The factory stops");
+    }] });
+  await assert.rejects(stopped.go(), /The factory stops/);
+  assert.equal(saved().talk.issues.length, 1);
+  const { seen, go } = play({ sessions: [], pulls: [red, red, red], says: ["c"], reviews: ["p"], pauses: ["q"] });
+  await go();
+  assert.deepEqual([seen.created.length, saved().talk.issues], [1, []]);
 });
 
 test("a comment of someone who cannot commit reaches no session unless the operator says so", async () => {

@@ -239,8 +239,10 @@ async function solveFirst({ term, record, config, issue }, outside) {
   const { data } = record;
   const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const known = talk.created?.length ?? 0;
-  const { issues: others, edited } = talk;
-  talk.issues = [issue, ...others];
+  const { edited } = talk;
+  // The factory can have stopped while it asked about this one.
+  const others = talk.issues.filter(({ first }) => !first);
+  talk.issues = [{ ...issue, first: true }, ...others];
   await createProposed({ term, record, config, back: "decide later" }, outside);
   const created = talk.created?.[known];
   // The operator's text is there again the next time.
@@ -518,8 +520,11 @@ export async function watch({ term, record, config }, outside) {
           const summary = `The build could not be read: ${oneLine(message)}`;
           return news.red.map((check) => ({ ...check, explained: { tests: [], everywhere: false, summary } }));
         });
-        if (red) {
-          state.items = toItems({ red, comments: news.comments, conflict });
+        // Without it, a comment that the operator already answered would get a second answer: it is read again later.
+        const me = news.comments.length === 0 ? "" : await outside.readAccount().catch(() => undefined);
+        if (red && me !== undefined) {
+          const comments = news.comments.map((one) => ({ ...one, ...one.author === me && { yours: true } }));
+          state.items = toItems({ red, comments, conflict });
           await record.save();
           return undefined;
         }

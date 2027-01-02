@@ -151,7 +151,9 @@ export function watchOf({ id, at, watch, approved, rounds }, { remindDays }, now
   const { squash } = rounds.findLast(({ answer }) => answer?.squash?.title)?.answer ?? {};
   const { number } = partsOf(id);
   const title = squash?.title || pull.title;
-  return { state: pull.state, url: pull.url, author: pull.author, own: pull.own, checks: pull.checks,
+  // The operator can ask something more once it is over.
+  const goesOn = pull.state !== "open" && rounds.at(-1).at > (watch.over ?? watch.at);
+  return { state: pull.state, goesOn, url: pull.url, author: pull.author, own: pull.own, checks: pull.checks,
     conflict: pull.conflict, draft: pull.draft, accepted, at: watch.at, news: news?.says, waits,
     since: approved?.head === pull.head && approved.from
       ? `${pull.url.replace(/\/pull\/.*/, "")}/compare/${approved.from}...${pull.head}` : undefined,

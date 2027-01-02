@@ -19,7 +19,7 @@ import { earlierRuns, report } from "./report.mjs";
 import { createRestart } from "./restart.mjs";
 import { goPrivately } from "./secret.mjs";
 import { choicesAt } from "./stop.mjs";
-import { notify } from "./text.mjs";
+import { notify, oneLine } from "./text.mjs";
 import { askForProposal, dropProposal, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
 import {
   answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, pastSpecs, readSpecs, reopenSpec, specFile,
@@ -114,7 +114,10 @@ export async function openBoard(options = {}, outside = world) {
   };
 
   /** What the factory does to get better once a run ended: the reviews that are due, then a correction to propose. */
-  const improve = async () => {
+  const improve = () => doImprove().catch(({ message }) =>
+    // Nobody waits for it, and no run of an issue depends on it.
+    (options.tell ?? notify)(`The factory could not look at its own work: ${oneLine(message)}`));
+  const doImprove = async () => {
     if (Object.keys(await leftOut(root)).length > 0) await learnUsual((await reportNow()).issues);
     if (!limits) return;
     if (await isDue(root, limits)) await learn();
@@ -610,8 +613,8 @@ export async function openBoard(options = {}, outside = world) {
   /** Asked once: it does not change. */
   const readAccount = async () => (account ??= await outside.readAccount());
   const works = config.waiting && config.work && {
-    say: inWork(async ({ id, words, texts }) => {
-      await sayInWork(root, { id, words, texts, entry: await entryOf(id) }, outside.now());
+    say: inWork(async ({ id, words, texts, shown }) => {
+      await sayInWork(root, { id, words, texts, entry: await entryOf(id), shown }, outside.now());
       workOn(id);
     }),
     again: inWork(async ({ id }) => workOn(id)),
@@ -658,7 +661,7 @@ export async function openBoard(options = {}, outside = world) {
   let newer = 0;
   /** What would be lost if the factory stopped now, in words. */
   const atWork = () => [
-    ...pages.all().filter(({ status }) => status === "running").map(({ key }) => key),
+    ...pages.all().filter(({ status, begun }) => status === "running" || begun).map(({ key }) => key),
     sites.at() && `the two XWikis of ${sites.at()} that you opened`,
     now && (now.isSpec ? "a spec that Claude writes" : "an answer of Claude in Waiting for you"),
     learning && "a review by the factory", correcting && "a correction of the factory",

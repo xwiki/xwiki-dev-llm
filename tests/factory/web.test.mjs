@@ -1313,6 +1313,29 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => !document.querySelector("#work-words"));
   });
 
+  test("a page left open says that something came since, and shows it, and the older text stays", async (t) => {
+    const answer = (text) => ({ reply: text, next: [], texts: [{ on: PULL.id, to: "inline-4", path: "", line: 0,
+      about: "", text, security: false }] });
+    const work = { ...waits(PULL), costUsd: 1, rounds: [{ said: "Review it", answer: answer("Older") }] };
+    const shown = [];
+    let problem;
+    const { there, click, run, until } = await open(t, { at: `work/${encodeURIComponent(PULL.id)}`,
+      works: { list: async () => [], read: async (id) => ({ id, work, problem }), post: async (body) => {
+        shown.push(body.shown);
+        problem = body.shown === work.rounds.length ? undefined : "Nothing was done: something came since";
+      } } });
+    await there("#work main:not([hidden]) #work-words");
+    await click("#work button", "Read the text to post");
+    work.rounds.push({ said: "new commits", by: "factory", answer: answer("Newer") });
+    await click("#work main:not([hidden]) button", "Post it");
+    await until(() => /something came since/.test(document.querySelector("#work main:not([hidden])").innerText));
+    await click("#work button", "Read the text to post");
+    assert.equal(await run(() => document.querySelector("#work main:not([hidden]) textarea").value), "Newer");
+    await click("#work main:not([hidden]) button", "Post it");
+    await until(() => !/something came since/.test(document.querySelector("#work").innerText));
+    assert.deepEqual(shown, [1, 2]);
+  });
+
   test("what is left comes before what was sent, then the pull request is approved from its page", async (t) => {
     const text = { on: PULL.id, to: "inline-4", path: "", line: 0, about: "", text: "Corrected", security: false };
     const work = { ...waits(PULL), costUsd: 1, code: { on: PULL.id, commit: "C", checks: [], sent: "https://x/c" },

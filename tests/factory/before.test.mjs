@@ -49,6 +49,13 @@ test("the card of a pull request says where it is, and goes once it is merged", 
     const [card] = cardsOf({ works: [pull({ state, post: 1, watch: { ...watch, state: "merged" } })] });
     assert.deepEqual([card.over, card.status, card.needed], ["merged", "done", undefined]);
   }
+  // What the operator asked since is not over.
+  const since = { ...watch, state: "merged", goesOn: true };
+  assert.equal(one(pull({ state: "working", doing: "Reading", watch: since }))[3],
+    "Claude works: Reading");
+  assert.deepEqual(one(pull({ post: 1, watch: since })), ["review", "No issue", true, "1 text to post"]);
+  assert.equal(one(pull({ state: "stopped", watch: since }))[3], "Stopped: needs you");
+  assert.equal(cardsOf({ works: [pull({ posted: 1, settled: true, watch: since })] })[0].over, "merged");
 });
 
 test("what is private is no card, and stays in the list of what waits", () => {
