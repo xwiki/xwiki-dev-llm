@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { neededImages } from "./images.mjs";
+import { named } from "./maven.mjs";
 import {
   inBrowser, isLarge, modulesOf, readModules, runningWith, testModulesOf, withBrowserTests,
 } from "./modules.mjs";
@@ -193,7 +194,10 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
     addKnownRed(record, without);
     ({ used, red = [], redScripts = [], redTests = [], ...result } = await runChecks());
   }
-  if (alone && redTests.length > 0) {
+  // The tests of this change cannot fail without it: nothing is left to look at then.
+  const classOf = (test) => test.replace(/\$[^#]*/, "");
+  const own = [...asked.proofTests, ...addedTests(changes, [])].map((test) => classOf(named(test)));
+  if (alone && redTests.length > 0 && !redTests.some((test) => own.includes(classOf(test)))) {
     term.step("Verify: unit tests are red, looking whether they are without the change too…");
     if (!await wereRed({ record, folder, url, red: redTests, modules, logName: logName.replace(".log", "-unit.log") },
       outside)) return result;

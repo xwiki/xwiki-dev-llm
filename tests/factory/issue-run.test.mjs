@@ -2481,6 +2481,14 @@ test("an older unit test of a large repository is only blamed on the fix when it
   assert.equal(await go(), 0);
   assert.match(seen.prompts[3], /does not pass:[^]*Tests fail/);
   assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["b.C#old"]]);
+  const looked = (all) => all.said.filter((text) => /unit tests are red, looking/.test(text)).length;
+  assert.equal(looked(seen), 2);
+  // The one of the bug can only fail because of the fix.
+  rmSync(join(root, "runs", KEY), { recursive: true, force: true });
+  havePoms(".", "application-blog-ui");
+  const proven = accepted({ config, fixes: [FIX, FIX], verified: [red("a.B$In#delete", "b.C#old"), GREEN] });
+  assert.equal(await proven.go(), 0);
+  assert.equal(looked(proven.seen), 0);
 });
 
 test("the bug can be proven beside an older unit test of a large repository that fails without it too", async () => {

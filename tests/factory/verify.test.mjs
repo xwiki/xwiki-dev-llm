@@ -145,12 +145,14 @@ test("a build counts only when it passes, with the proof of the bug among its te
 test("an older unit test that fails without the change too is left out, and nothing else is", async () => {
   const red = (name) => `<testcase name="${name}" classname="a.T"><failure message="m" type="t"></failure></testcase>`;
   const green = '<testcase name="delete" classname="a.ManagePageTest"/>';
+  let more = "";
   const play = async (reports, knownRed, code = 0) => {
     const builds = [];
     const runner = async (program, args) => {
       const isBuild = args[5].includes("mvn");
       if (isBuild) builds.push(args.slice(7).join(" "));
-      const output = isBuild ? "[INFO] --- surefire:3:test (default-test) @ a ---\n[ERROR] There are test failures."
+      const output = isBuild
+        ? `[INFO] --- surefire:3:test (default-test) @ a ---\n[ERROR] There are test failures.${more}`
         : /reports/.test(args[5]) ? reports : "";
       return { code: isBuild ? code : 0, stdout: Buffer.from(output), stderr: "" };
     };
@@ -166,6 +168,10 @@ test("an older unit test that fails without the change too is left out, and noth
   assert.match(next.checks[1], / 1 unit tests pass/);
   assert.match((await play(green + red("old") + red("new"), ["a.T#old"])).problem, /^Tests fail:\na\.T#new/);
   assert.match((await play(green + red("old"), ["a.T#old"], 1)).problem, /^The build fails/);
+  // It is in no report, as the tests that it stopped.
+  more = "\n[INFO] --- surefire:3:test (default-test) @ b ---\n[ERROR] There was a timeout in the fork";
+  assert.match((await play(green + red("old"), ["a.T#old"])).problem, /^The build fails:[^]*There was a timeout/);
+  more = "";
   // The test of the bug must pass, whatever it did before.
   assert.match((await play(red("x") + red("delete").replace("a.T", "a.ManagePageTest"),
     ["a.T#x", "a.ManagePageTest#delete"])).problem, /did not run: a\.ManagePageTest#delete/);

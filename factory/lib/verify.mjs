@@ -420,7 +420,8 @@ export function problemWithBuild({ code, reports, output, uncovered = [] }, want
     return `Tests fail:\n${red.slice(0, 10).map(describe).join("\n")}${cause ? `\n${cause.slice(0, 1000)}` : ""}`;
   }
   // A timeout of Surefire is in no report, and does not stop a build that was told to go on.
-  if (code !== 0 || (!hasOlder && javaFailures(output).length > 0)) return `The build fails:\n${errorsOf(output)}`;
+  const unread = javaFailures(output).filter((line) => !hasOlder || !line.includes("There are test failures"));
+  if (code !== 0 || unread.length > 0) return `The build fails:\n${errorsOf(output)}`;
   if (uncovered.length > 0) {
     return `Too little is covered by tests:\n${uncovered.map(({ module, why }) => `${module}: ${why}`).join("\n")}`;
   }
