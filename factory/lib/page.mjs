@@ -536,7 +536,9 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
 
   const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
-  const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
+  /** How many times something else than a run changed, such as an idea: a page that shows it reads it again. */
+  let news = 0;
+  const board = () => ({ news, runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
     proposes: Boolean(propose), fixesEasy: Boolean(fixEasy), loginProblem: login?.problem(),
     restart: restart?.state() });
   /** What else waits for the operator, who goes from one to the next. */
@@ -556,6 +558,7 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
   const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, others: others(key),
     sites: sites && (sites.of(key) ?? {}) });
   const changed = (key) => {
+    if (key === undefined) news += 1;
     if (runs.has(key)) for (const client of showing(key)) sendState(client, key);
     for (const client of showing(undefined)) send(client, "board", board());
   };

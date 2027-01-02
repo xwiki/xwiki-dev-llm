@@ -1553,4 +1553,88 @@ describe("the pages in a browser", { skip }, () => {
     const it = { started: STARTED, number: 2, drop: true };
     assert.deepEqual(asked, [{ ...it, corrected: true }, it]);
   });
+
+  const IDEA = { started: "2027-01-01T10-00-00Z", idea: "Dark mode", repository: "x/y", key: "BLOG", costUsd: 1,
+    created: [], waits: true, thinking: false,
+    about: { id: "forum:7", title: "Dark mode", url: "https://forum.xwiki.org/t/a/7", said: [] },
+    forum: { url: "https://forum.xwiki.org/t/a/7", answers: 0, until: "2999-01-01T00:00:00Z" },
+    rounds: [{ files: [], left: [], answer: { title: "Dark mode", understood: "U", decided: [], later: [],
+      outOfScope: [], spec: "The spec", questions: [], issues: [] } }] };
+  const QUESTION = { title: "Ann asks for a switch. Add it?", text: "", why: "",
+    options: ["Yes", "No"].map((name) => ({ name, text: "", file: "" })) };
+  /** The idea once an answer on the forum left something to decide. */
+  const ASKED = { ...IDEA, forum: { url: IDEA.forum.url, answers: 1 }, rounds: [
+    { ...IDEA.rounds[0], replies: { choices: [], note: "N", fromForum: true } },
+    { files: [], left: [], answer: { ...IDEA.rounds[0].answer, spec: "", questions: [QUESTION] } }] };
+
+  test("an idea that comes back to the operator shows it where they look, without a reload", async (t) => {
+    for (const [at, root] of [["", "#runs"], [`spec/${IDEA.started}`, "#spec"]]) {
+      let idea = IDEA;
+      const { there, pages, until, run, texts } = await open(t, { at,
+        specs: { read: async () => ({ specs: [idea], tokens: {}, canPost: true }) },
+        waiting: { read: async () => ({}), update() {}, put() {} } });
+      await there(`${root} h2`);
+      await until((one) => /Waiting for the forum/.test(document.querySelector(one).innerText), root);
+      // What is already shown is not drawn again.
+      await run((one) => {
+        document.querySelector(one).firstElementChild.dataset.old = "yes";
+      }, root);
+      pages.changed();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.equal(await run((one) => document.querySelector(one).firstElementChild.dataset.old, root), "yes");
+      idea = ASKED;
+      pages.changed();
+      await until((one) => !document.querySelector(one).firstElementChild.dataset.old, root);
+      if (at) assert.match((await texts(root))[0], /Ann asks for a switch/);
+      else {
+        assert.deepEqual(await texts("#runs > h2.alert"), ["1 card waits for you"]);
+        assert.equal(await run(() => document.title), "● 1 waiting for you");
+      }
+    }
+  });
+
+  test("what is written and not sent is still there after the factory restarts, from any page", async (t) => {
+    const addressFile = join(mkdtempSync(join(chrome.folder, "address-")), "address.json");
+    const root = mkdtempSync(join(chrome.folder, "run-"));
+    const start = async () => {
+      const pages = await openPages({ start: quiet, log() {}, tell: quiet, show: quiet, addressFile });
+      for (const key of ["BLOG-1", "BLOG-2"]) {
+        const record = await openRecord(key, root);
+        Object.assign(record.data, reviewed());
+        writeFileSync(record.path("fix.patch"), "");
+        const { term } = pages.open(key);
+        term.follow(record);
+        term.ask(`${key}: review the fix`, { ...CHOICES, d: "discuss" },
+          { ...REVIEW, write: { choice: "d", take() {} } });
+      }
+      return pages;
+    };
+    let pages = await start();
+    const { run, until, type, close } = await chrome.open(`${pages.url}#BLOG-1`);
+    t.after(async () => {
+      await close();
+      await pages.close();
+    });
+    const discuss = () => until(() => {
+      const button = [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Discuss");
+      button?.click();
+      return Boolean(button);
+    });
+    const go = (hash, text = `← The board${hash}`) => run((to) => {
+      location.hash = to;
+    }, hash).then(() => until((words) => document.body.innerText.includes(words), text));
+    await discuss();
+    await until(() => document.activeElement?.id === "message");
+    await type("A long message");
+    await go("BLOG-2");
+    await go("", "cards wait for you");
+    await run(() => {
+      window.isOld = true;
+    });
+    await pages.close();
+    pages = await start();
+    await until(() => !window.isOld && /cards wait for you/.test(document.body.innerText));
+    await go("BLOG-1");
+    await until(() => document.querySelector("#message")?.value === "A long message");
+  });
 });

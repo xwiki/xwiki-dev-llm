@@ -76,7 +76,8 @@ export const waitForForum = (root, { started }, days, outside) => withSpec(root,
  */
 export const lookAtIdea = (root, started, outside) => withSpec(root, started, async (spec) => {
   const { forum, rounds } = spec;
-  if (!forum?.until || isClaudes(spec)) return undefined;
+  // One that a moderator has to approve is looked for even when the operator no longer waits for its answers.
+  if ((!forum?.until && !forum?.held) || isClaudes(spec)) return undefined;
   const now = outside.now();
   const isOver = now >= Date.parse(forum.until);
   // The wait ends in time, even for a topic that cannot be read any more.
@@ -85,7 +86,8 @@ export const lookAtIdea = (root, started, outside) => withSpec(root, started, as
     if (url) {
       const { until } = forum;
       follow(spec, url, 0, now);
-      spec.forum.until = until;
+      if (until) spec.forum.until = until;
+      else delete spec.forum.until;
     } else if (isOver) delete forum.until;
     return url || isOver ? "changed" : undefined;
   }

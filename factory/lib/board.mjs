@@ -466,6 +466,7 @@ export async function openBoard(options = {}, outside = world) {
       specProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
     } finally {
       thinking.delete(started);
+      pages.changed();
     }
     if (end) await (options.tell ?? notify)(end);
   };
@@ -528,7 +529,7 @@ export async function openBoard(options = {}, outside = world) {
   const lookAtForum = async () => {
     if (restart.asked()) return;
     for (const { started, forum } of await readSpecs(root)) {
-      if (!forum?.until) continue;
+      if (!forum?.until && !forum?.held) continue;
       // A forum that does not answer is asked again the next time.
       const found = await lookAtIdea(root, started, outside).catch(() => undefined);
       if (found === "think") think(started);

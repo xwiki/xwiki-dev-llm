@@ -20,7 +20,7 @@ const chose = {};
 /** What they opened, picked and wrote, by the id of its node: they can leave a step, and it is drawn again. */
 const seen = new Map();
 const picked = new Map();
-const written = new Map();
+export const written = new Map();
 
 /**
  * Draws the page of `spec` in `root`. `render(markdown)` makes the nodes of a text, `figures(files, addressOf)` those
