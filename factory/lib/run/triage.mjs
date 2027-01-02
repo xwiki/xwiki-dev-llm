@@ -22,7 +22,9 @@ import {
   PREPARE_PROPOSAL, TRIAGE_ANSWER, proposalAdvice, refusalFromAnswer, refusalFromFacts, triageDetails, triagePrompt,
   triageTalkPrompt,
 } from "../triage.mjs";
-import { answerIn, finishStage, inSandbox, keepToDiscuss, withFiles, withOperators } from "./common.mjs";
+import {
+  answerIn, finishStage, inSandbox, keepToDiscuss, stopAtVulnerability, withFiles, withOperators,
+} from "./common.mjs";
 
 /**
  * Who the operator is in the tracker, as `me`: known, or asked when `issue` is assigned to someone and nothing else
@@ -305,7 +307,8 @@ export async function decide(context, outside) {
 /** Resolves to the exit code when the run goes no further, or to what the operator does instead, one of ON_TRIAGE. */
 async function decideOnce({ term, record, config, talk }, outside) {
   const { data } = record;
-  if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
+  if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)
+    || await stopAtVulnerability({ term, record, config, id: "triage", label: "Triage" }, outside)) return 3;
   const { result } = data.stages.triage;
   if (result.answer) {
     await writePage(record, "triage.md", { ...triageScreen(result.answer),

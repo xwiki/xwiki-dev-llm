@@ -7,6 +7,7 @@ import { MISTAKE, onlyTests } from "../only-tests.mjs";
 import { mustPlan } from "../plan.mjs";
 import { pullRequestsOf } from "../policy.mjs";
 import { takeTurn, turnOf } from "../queue.mjs";
+import { IS_SECRET, mayBeSecurity } from "../secret.mjs";
 import { DISK_GB } from "../setup.mjs";
 import { reviewAccess } from "../stage.mjs";
 import { oneLine } from "../text.mjs";
@@ -194,18 +195,39 @@ export async function finishStage({ term, record, config, id, label, run: stage 
   }
   await record.save();
   if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
-  else if (result.stopped) {
-    term.say();
-    term.title(`${data.key}  ${label} stopped`);
-    term.block(result.stopped);
-    if (result.vulnerability) {
-      term.block(await outside.alreadyReported(data.key.split("-")[0],
-        { title: result.vulnerability, description: "" }, config.known, { except: data.key }));
-    }
-    term.say(`\n  Its files:\n  ${record.folder}`);
-    if (!result.asked) await term.tell(`${data.key}: ${label} stopped`);
-  }
+  else if (result.stopped) await tellStopped({ term, record, config }, label, result, outside);
   return !result.stopped;
+}
+
+/** Tells why a stage stopped, and who reported its `vulnerability` already. */
+async function tellStopped({ term, record, config }, label, { stopped, vulnerability, asked }, outside) {
+  const { key } = record.data;
+  term.say();
+  term.title(`${key}  ${label} stopped`);
+  term.block(stopped);
+  if (vulnerability) {
+    term.block(await outside.alreadyReported(key.split("-")[0], { title: vulnerability, description: "" },
+      config.known, { except: key }));
+  }
+  term.say(`\n  Its files:\n  ${record.folder}`);
+  if (!asked) await term.tell(`${key}: ${label} stopped`);
+}
+
+/**
+ * Stops at the stage `id` when its answer says that it is about a vulnerability, as the Fix stage does by itself: the
+ * operator then says whether the run goes on privately. Resolves to whether it stopped.
+ */
+export async function stopAtVulnerability({ term, record, config, id, label }, outside) {
+  const { data } = record;
+  const state = data.stages[id];
+  const { kinds, why } = state.result.answer?.tier ?? {};
+  if (!kinds?.includes("security") || mayBeSecurity(data) || data.outcome?.state === "refused") return false;
+  delete state.result;
+  const stopped = `${IS_SECRET} ${why}`.trim();
+  Object.assign(state, { stopped, isVulnerability: true });
+  await record.save();
+  await tellStopped({ term, record, config }, label, { stopped, vulnerability: why }, outside);
+  return true;
 }
 
 /**

@@ -32,7 +32,7 @@ import { toldOf } from "./sum.mjs";
 import { leftOut, sort } from "./usual.mjs";
 import { asIssue, hasNoIssue } from "./no-issue.mjs";
 import { isAsItWas, takeOver } from "./taken.mjs";
-import { asSecret, goPrivately, isSecret } from "./secret.mjs";
+import { asSecret, goPrivately, isSecret, stayPrivate } from "./secret.mjs";
 import { oneLine } from "./text.mjs";
 
 /**
@@ -232,6 +232,11 @@ export async function runIssue(key, given, { restart = false, restarted, propose
     if (data.code) await outer.bringCode(record, outer);
     if (assigned) {
       data.assigned = assigned;
+      await record.save();
+    }
+    if (restart && isSecret(kept)) {
+      stayPrivate(data, kept, { at: outer.now() });
+      // At once: started again without it, the run would be public.
       await record.save();
     }
     if (taken) await takeOver(record, taken);

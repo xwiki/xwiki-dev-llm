@@ -14,7 +14,7 @@ import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
-import { PREPARE_SECRET_ISSUE, isSecret } from "./secret.mjs";
+import { PREPARE_SECRET_ISSUE, isSecret, secretKey } from "./secret.mjs";
 import { adviceOf, checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
 import { plain } from "./text.mjs";
 import { goOnDoing, toldToDo } from "./told.mjs";
@@ -348,8 +348,8 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
     const doAll = ready && `${capital(ready)}?`;
     const agreed = asItWas ? canMerge ? merged : "keep the pull request as it is" : answersTo(goesOut);
     const secret = isSecret(data);
-    const unreported = secret && !data.secret?.restricted && trackerOf(data.key).hasConfidential
-      && !(data.talk?.created?.length > 0 || data.talk?.issues?.length > 0);
+    const unreported = secret && !secretKey(data) && trackerOf(data.key).hasConfidential
+      && !(data.talk?.issues?.length > 0);
     // What Claude is asked by a button alone.
     const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},
       ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {},

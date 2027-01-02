@@ -35,6 +35,21 @@ export function goPrivately(data, { at, restricted = false }) {
   data.raised = [...data.raised ?? [], { kinds: ["security"], why: "It is about a vulnerability that is not public." }];
 }
 
+/**
+ * Has the run that starts again stay as private as the one it replaces, `before`. One that stopped at a vulnerability
+ * before the operator chose is private too, unless it cannot be: it then stops again when a stage finds it.
+ */
+export function stayPrivate(data, before, { at }) {
+  if (!isSecret(before) || (!before.secret && notPrivately(before))) return;
+  goPrivately(data, { at, restricted: before.secret?.restricted });
+  const issue = secretKey(before);
+  if (issue && !data.secret.restricted) data.secret.issue = issue;
+}
+
+/** Why a run stops at a vulnerability. */
+export const IS_SECRET = "It is about a security problem in code that people already use. A public pull request would "
+  + "tell everyone of it before a release has the fix, so the factory opens none.";
+
 /** What the operator asks with one click, for a vulnerability that has no confidential issue yet. */
 export const PREPARE_SECRET_ISSUE = "Prepare in `issues` the confidential issue of this vulnerability, for the project "
   + "of this issue. Say who can do what, on which versions and under which conditions, the steps to see it, and its "
@@ -47,8 +62,12 @@ export function isPrivateFork(target, repository) {
   return name.startsWith(`${repository}-ghsa-`) && /^(-[a-z\d]{4}){3}$/.test(name.slice(`${repository}-ghsa`.length));
 }
 
-/** The key of the confidential issue of the vulnerability; undefined when there is none. */
-export const secretKey = ({ key, secret, talk }) => secret?.restricted ? key : talk?.created?.[0]?.key;
+/**
+ * The key of the confidential issue of the vulnerability; undefined when there is none. The run can have created public
+ * ones before it was private.
+ */
+export const secretKey = ({ key, secret, talk }) => secret?.restricted ? key
+  : secret?.issue ?? talk?.created?.find(({ confidential }) => confidential)?.key;
 
 const refused = (what) => async () => {
   throw new Error(`This run is private: ${what}`);

@@ -101,6 +101,8 @@ test("the runs that ended are read, each finding is checked by another session, 
 test("no lesson is drawn from a private run", async () => {
   keep("BLOG-1", { secret: { restricted: false } });
   keep("BLOG-2", { stages: { triage: { result: { answer: {} } }, fix: { isVulnerability: true } } });
+  const tier = { kinds: ["security"], why: "A guest can run code" };
+  keep("BLOG-3", { outcome: { state: "refused" }, stages: { triage: { result: { answer: { tier } } } } });
   assert.deepEqual((await learned(root, LIMITS)).waiting, []);
 });
 

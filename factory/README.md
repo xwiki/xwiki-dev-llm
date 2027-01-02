@@ -116,12 +116,13 @@ A page of an issue has its steps at the left, each with its state. It opens on t
 
 While Claude works, **Stop here** ends the stage at once: what earlier stages did is kept, and the issue waits until you click *Go on*. **Take it off the board** does the same and removes it from the board.
 
-**When an issue stopped,** by you or because a stage could not go on, its page says why, and you can ask Claude about it there, or say what to do instead: the stage reads that when you click *Go on*. A stage that finds that its fix is about a vulnerability also stops, as a public pull request would reveal it. You then choose: **Go on privately**, or **Go on in public** when you judge that it is no vulnerability, or that anyone may know of it.
+**When an issue stopped,** by you or because a stage could not go on, its page says why, and you can ask Claude about it there, or say what to do instead: the stage reads that when you click *Go on*. A stage that finds that the issue or its fix is about a vulnerability also stops, as a public pull request would reveal it. You then choose: **Go on privately**, or **Go on in public** when you judge that it is no vulnerability, or that anyone may know of it.
 
 **Only a committer who can read the private repository `xwiki/xwiki-dev-security-llm` can have the factory work on a vulnerability.** The factory asks GitHub each time such a run starts: whether you can push to the repository to fix, and whether you can read that one. Anyone else is told to report it to security@xwiki.org.
 
 **A vulnerability is worked on privately:** a confidential issue whose key you give, which is read with your `JIRA_API_TOKEN`, or a run that you had go on privately. It has the same steps, and always a plan, with these differences:
 
+- It stays private when you start it again. A run that stopped at a vulnerability before you chose also starts again privately, unless it cannot be private.
 - Its sessions have no web, and use the skills of the private plugin `xwiki-security`, which must be installed where you start the factory.
 - Nothing of it is public: no pull request, comment, forum post nor reviewer, and nothing on its issue when that one is public, but for who has it. When you review the fix, a button has Claude prepare the confidential issue of a vulnerability that has none. You read it, then create it.
 - The board and the past issues only show its key and "Private work", and no lesson is drawn from it.

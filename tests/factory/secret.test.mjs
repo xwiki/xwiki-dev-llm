@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createIssue } from "../../factory/lib/openproject.mjs";
 import { world } from "../../factory/lib/run/world.mjs";
-import { PUBLISHES, asSecret, goPrivately, isSecret, titleOf } from "../../factory/lib/secret.mjs";
+import { PUBLISHES, asSecret, goPrivately, isSecret, secretKey, stayPrivate, titleOf } from "../../factory/lib/secret.mjs";
 import { runSession, securityPlugin, sendPlugin } from "../../factory/lib/session.mjs";
 import { choicesAt, stopOf } from "../../factory/lib/stop.mjs";
 
@@ -80,6 +80,28 @@ test("a run is private from the stop on a vulnerability until the operator says 
   data.stages = { fix: { attempts: 2, result: {} } };
   assert.deepEqual([isSecret(data), data.secret.restricted, data.raised[0].kinds], [true, false, ["security"]]);
   assert.equal(isSecret({ stages: {} }), false);
+});
+
+test("only an issue that was created confidential is the one of the vulnerability", () => {
+  const open = { key: "BLOG-300", title: "Public" };
+  const data = { key: KEY, secret: { restricted: false }, talk: { created: [open] } };
+  assert.equal(secretKey(data), undefined);
+  data.talk.created.push({ key: "BLOG-301", title: "Confidential", confidential: true });
+  assert.equal(secretKey(data), "BLOG-301");
+});
+
+test("a run that stopped at a vulnerability starts again privately, but for one that cannot be private", () => {
+  const again = (before) => {
+    const data = {};
+    stayPrivate(data, before, { at: AT });
+    return data.secret?.restricted;
+  };
+  assert.equal(again({ stages: FOUND }), false);
+  assert.equal(again({ secret: { restricted: true } }), true);
+  for (const more of [{ openly: { at: "" } }, { taken: { url: "u" } }, { small: {} }, { noSecurity: "No access" }]) {
+    assert.equal(again({ stages: FOUND, ...more }), undefined);
+  }
+  assert.equal(again({ stages: {} }), undefined);
 });
 
 test("a run whose pull request is public, or that has no issue, cannot go on privately", () => {
