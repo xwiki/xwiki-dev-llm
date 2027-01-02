@@ -227,7 +227,7 @@ test("a reply goes in its thread, or quotes what it answers, and says it is co-w
     ["repos/x/y/issues/3/comments", `> Rename it\n\nDone.\n\n${credit}`]]);
   // A run stopped just after it was sent finds it again, in its own thread only.
   there.push({ id: 5, in_reply_to_id: 8, body: calls[0][1] }, { id: 6, body: calls[1][1] });
-  assert.equal(await send({ body: "Rename it\nplease" }), "comment-6");
+  for (const end of ["\n", "\r\n"]) assert.equal(await send({ body: `Rename it${end}please` }), "comment-6");
   assert.equal(await send({ body: "Why?", thread: 8 }), "inline-5");
   assert.equal(await send({ body: "Why?", thread: 4 }), "inline-99");
   // The same words answered another comment of the thread before.

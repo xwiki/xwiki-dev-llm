@@ -174,8 +174,9 @@ export async function sendPullRequest({ checkout, repository, commit, branch, ba
     if (code !== 0 && !made) throw new Error(`gh pr ${args[0]} failed: ${stderr.trim()}`);
     return { text, problem: code === 0 ? undefined : oneLine(stderr, 300) };
   };
-  const [open] = JSON.parse(
-    (await gh("list", "--head", branch, "--state", "open", "--json", "url")).text);
+  // GitHub also lists the branches with this name in the forks.
+  const open = JSON.parse((await gh("list", "--head", branch, "--state", "open", "--json", "url,isCrossRepository"))
+    .text).find(({ isCrossRepository }) => !isCrossRepository);
   // A run stopped once it had opened it may not have assigned it.
   if (open) return { url: open.url, unassigned: await assign({ repository, url: open.url }, runner) };
   const { text, problem } = await gh("create", "--head", branch, "--base", base, "--title", title,
@@ -478,6 +479,15 @@ export async function writeReplies(record) {
 export async function isEdited(record, written) {
   const texts = await readTexts(record).catch(() => undefined);
   return Boolean(texts && written) && ["commit", "body"].some((id) => texts[id].trim() !== written[id].trim());
+}
+
+/** Puts `first` in the place of the first line `old` of the commit message, unless the operator wrote another one. */
+export async function changeHeadline(record, old, first) {
+  const change = (text) => text.split("\n")[0].trim() === old ? text.replace(/^.*/, () => first) : text;
+  const written = record.data.stages.publish?.result?.answer;
+  if (written) written.commit = change(written.commit);
+  const texts = await readTexts(record).catch(() => undefined);
+  if (texts) await writeFile(record.path(COMMIT.file), change(texts.commit));
 }
 
 /**

@@ -5,8 +5,8 @@ import { isLarge, modulesOf, testModulesOf } from "../modules.mjs";
 import { mayMerge, maySend } from "../one-decision.mjs";
 import { poms } from "../proof.mjs";
 import {
-  PUBLISH_ANSWER, askPublish, isEdited, readReplies, modelName, problemWithTexts, publishPrompt, writeReplies,
-  writeTexts,
+  PUBLISH_ANSWER, askPublish, changeHeadline, isEdited, readReplies, modelName, problemWithTexts, publishPrompt,
+  writeReplies, writeTexts,
 } from "../publish.mjs";
 import { hash, sendBack } from "../review.mjs";
 import { reviewerDetails } from "../reviewer.mjs";
@@ -225,6 +225,17 @@ export async function writeUp({ term, record, config }, outside) {
   return true;
 }
 
+/** Gives the issue its new `title`. The operator reads again the texts that they agreed to with the other one. */
+async function rename(record, title) {
+  const { data } = record;
+  const old = headline(data);
+  data.title = title;
+  delete data.review.approved.merge;
+  delete data.review.approved.send;
+  await changeHeadline(record, old, headline(data));
+  await record.save();
+}
+
 /**
  * Publishes the approved fix, once the operator agrees to the texts. Resolves to "sent", "later", "back", "over" when
  * the pull request that it took over is not open any more, or "conflict" when it no longer merges into the main branch.
@@ -254,17 +265,7 @@ export async function publish({ term, record, config }, outside) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
   }
-  if (data.title !== issue.title) {
-    data.title = issue.title;
-    if (maySend(data)) {
-      // The operator agreed to texts with another title.
-      delete data.review.approved.merge;
-      delete data.review.approved.send;
-      delete data.publish.fix;
-      delete data.stages.publish.result;
-      await record.save();
-    }
-  }
+  if (data.title !== issue.title) await rename(record, issue.title);
   await assign({ term, record }, outside);
   const agreed = maySend(data);
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";

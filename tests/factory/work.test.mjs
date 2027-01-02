@@ -294,6 +294,10 @@ test("a comment goes on a line that GitHub shows, even when the code looks like 
     "-two", "--- two", "+++ b/no", " three", "\\ No newline at end of file", "@@ -9 +10 @@", "+ten",
     "diff --git a/B b/B", "--- a/B", "+++ /dev/null", "@@ -1 +0,0 @@", "-gone", ""].join("\n");
   assert.deepEqual(linesOf(diff), { "A.java": [1, 2, 3, 10] });
+  // As git writes them.
+  const named = (name) => linesOf(`--- ${name}\n+++ ${name}\n@@ -1 +1 @@\n-a\n+b\n`);
+  assert.deepEqual([named("b/My Page.xml\t"), named('"b/\\303\\211t\\303\\251 \\"1\\".xml"')],
+    [{ "My Page.xml": [1] }, { 'Été "1".xml': [1] }]);
 });
 
 const CODE = { commit: "X-1: T", functionalTests: [], guards: [] };

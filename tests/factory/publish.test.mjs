@@ -24,7 +24,7 @@ const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: ["ignore",
 const runner = async (program, args, options) => {
   if (program !== "gh") return run(program, args, options);
   calls.push(args);
-  const stdout = args[1] === "list" ? JSON.stringify(open.map((url) => ({ url })))
+  const stdout = args[1] === "list" ? JSON.stringify(open.map((one) => one.url ? one : { url: one }))
     : "Creating…\nhttps://github.com/x/y/pull/1\n";
   return { code: 0, stdout: Buffer.from(stdout), stderr: "" };
 };
@@ -86,6 +86,10 @@ test("the branch is created and the pull request opened, once even when the run 
   assert.equal((await send(commit)).url, open[0]);
   assert.equal(calls.filter((args) => args[1] === "create").length, 1);
   assert.equal(calls.filter(([, path]) => path === "repos/x/y/issues/1/assignees").length, 2);
+  // Someone else's fork can have a branch with the same name.
+  open = [{ url: "https://github.com/x/y/pull/9", isCrossRepository: true }];
+  assert.equal((await send(commit)).url, "https://github.com/x/y/pull/1");
+  assert.equal(calls.filter((args) => args[1] === "create").length, 2);
 });
 
 test("a commit whose pull request failed can be replaced by the next one", async () => {

@@ -51,7 +51,7 @@ export async function readFacts({ term, record }, outside) {
   const before = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const pullRequests = (await outside.openPullRequests(data.key, data.repository))
     // A run stopped while it opened its own finds it there.
-    .filter(({ branch }) => !data.publish?.commit || branch !== data.key)
+    .filter(({ branch, fork }) => !data.publish?.commit || fork || branch !== data.key)
     .filter(isOther(data));
   const known = await outside.trackerUser(data.key) ?? before.assignee;
   const { me, waits } = term ? await whoIsOperator({ term, record }, { issue, pullRequests, me: known }, outside)

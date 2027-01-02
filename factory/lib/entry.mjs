@@ -15,6 +15,14 @@ export function partsOf(id) {
   throw new Error(`The factory cannot work on ${id}.`);
 }
 
+/** The name of a file as git writes it in a diff: in quotes with its bytes, or with a tab at its end after a space. */
+function nameIn(text) {
+  if (!text.startsWith('"')) return text.replace(/\t$/, "");
+  const plain = text.slice(1, text.lastIndexOf('"')).replace(/\\([0-7]{3}|.)/g, (_, one) =>
+    one.length === 3 ? String.fromCharCode(Number.parseInt(one, 8)) : { t: "\t", n: "\n" }[one] ?? one);
+  return Buffer.from(plain, "latin1").toString();
+}
+
 /** The lines of each file that `diff` shows on its right side: GitHub takes a comment on these only. */
 export function linesOf(diff) {
   const files = {};
@@ -27,7 +35,7 @@ export function linesOf(diff) {
       at = Number(hunk[1]);
       left = Number(hunk[2] ?? 1);
     } else if (left === 0 && line.startsWith("+++ ")) {
-      const path = /^\+\+\+ "?b\/(.+?)"?$/.exec(line)?.[1];
+      const path = /^b\/(.+)$/s.exec(nameIn(line.slice(4)))?.[1];
       lines = path && (files[path] = []);
     } else if (left > 0 && (line.startsWith("+") || line.startsWith(" "))) {
       lines?.push(at);

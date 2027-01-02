@@ -182,7 +182,7 @@ export async function mergePullRequest({ repository, number, commit, title, body
 export async function sendReply({ repository, number, comment, text, known = [] }, runner = run) {
   const inline = comment.thread !== undefined;
   const path = inline ? `pulls/${number}/comments/${comment.thread}/replies` : `issues/${number}/comments`;
-  const [quoted] = comment.body.trim().split("\n");
+  const [quoted] = comment.body.trim().split(/\r?\n/);
   const body = `${inline ? "" : `> ${quoted}\n\n`}${text.trim()}\n\n${CREDIT}`;
   const idOf = ({ id }) => `${inline ? "inline" : "comment"}-${id}`;
   // A run stopped before it kept the reply finds it there.

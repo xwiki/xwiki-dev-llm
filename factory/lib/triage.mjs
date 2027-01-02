@@ -92,18 +92,21 @@ export async function readIssue(key, get = fetch) {
 
 /**
  * The open pull requests of `repository` that name the issue. `elsewhere` is true for one whose title names other
- * issues only, and whose text only mentions this one, such as "its test fails because of KEY".
+ * issues only, and whose text only mentions this one, such as "its test fails because of KEY". `fork` is true for one
+ * from a fork, where its `branch` is.
  */
 export async function openPullRequests(key, repository, runner = run) {
   const { code, stdout, stderr } = await runner("gh", ["pr", "list", "--repo", repository, "--state", "open",
-    "--limit", "200", "--json", "number,title,body,headRefName,url"]);
+    "--limit", "5000", "--json", "title,body,headRefName,isCrossRepository,url"]);
   if (code !== 0) throw new Error(`gh could not list the pull requests of ${repository}: ${stderr.trim()}`);
   const named = new RegExp(`(?<![A-Z0-9])${key}(?!\\d)`, "i");
-  const anyIssue = new RegExp(`(?<![A-Z0-9])${key.split("-")[0]}-\\d`, "i");
+  // Of another project, only where a title has its issue: "UTF-8" is none.
+  const sameProject = new RegExp(`(?<![A-Z0-9])${key.split("-")[0]}-\\d`, "i");
+  const hasIssue = (title) => sameProject.test(title) || /^\W*[A-Z][A-Z0-9]+-\d+\s*[:,]/.test(title);
   return JSON.parse(stdout.toString())
     .filter(({ title, body, headRefName }) => named.test(`${title}\n${body}\n${headRefName}`))
-    .map(({ url, title, headRefName }) =>
-      ({ url, branch: headRefName, elsewhere: anyIssue.test(title) && !named.test(`${title}\n${headRefName}`) }));
+    .map(({ url, title, headRefName, isCrossRepository }) => ({ url, branch: headRefName,
+      fork: Boolean(isCrossRepository), elsewhere: hasIssue(title) && !named.test(`${title}\n${headRefName}`) }));
 }
 
 /** Why the factory cannot take the issue, from facts alone; undefined when nothing stands in the way. */

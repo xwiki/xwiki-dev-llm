@@ -92,12 +92,21 @@ test("only the pull requests of this very issue count", async () => {
     { title: "XBLOG-2: other", body: "", headRefName: "a", url: "no" },
     { title: "BLOG-1: other", body: "Its test fails because of BLOG-2", headRefName: "master", url: "mention" },
     { title: "BLOG-1, BLOG-2: both", body: "", headRefName: "a", url: "both" },
+    { title: "XCOMMONS-12: other", body: "Needed by BLOG-2", headRefName: "a", url: "project" },
+    { title: "Java-17: fix the build", body: "BLOG-2", headRefName: "a", url: "java" },
+    { title: "Read UTF-8 files", body: "BLOG-2", headRefName: "a", url: "format", isCrossRepository: true },
   ];
-  const runner = async () => ({ code: 0, stdout: Buffer.from(JSON.stringify(list)), stderr: "" });
+  const runner = async (_, args) => {
+    // All of them: XWiki Platform has more than 200.
+    assert.ok(Number(args[args.indexOf("--limit") + 1]) >= 1000);
+    return { code: 0, stdout: Buffer.from(JSON.stringify(list)), stderr: "" };
+  };
   const found = await openPullRequests("BLOG-2", "x/y", runner);
   assert.deepEqual(found.map(({ url, elsewhere }) => [url, elsewhere]),
-    [["body", false], ["branch", false], ["mention", true], ["both", false]]);
-  assert.equal(refusalFromFacts({}, found), "An open pull request names it: body, branch, both");
+    [["body", false], ["branch", false], ["mention", true], ["both", false], ["project", true], ["java", false],
+      ["format", false]]);
+  assert.deepEqual(found.map(({ fork }) => fork), [false, false, false, false, false, false, true]);
+  assert.equal(refusalFromFacts({}, found), "An open pull request names it: body, branch, both, java, format");
   assert.equal(refusalFromFacts({}, [found[2]]), undefined);
   assert.match(await triagePrompt({}, {}, ["mention"]), /"mentionedIn": \[\s+"mention"/);
   await assert.rejects(openPullRequests("BLOG-2", "x/y", async () => ({ code: 1, stdout: "", stderr: "offline" })),
