@@ -4841,7 +4841,8 @@ const commentedOn = ({ comments = [COMMENT], replies, answer, asks = [], sent = 
   follows: [{}, { replies, ...answer }], followed: ["followed", "followed, and corrected"], asks: ["m", ...asks],
   landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }],
   closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
-  pulls: [MERGED(1), { head: "follows", comments, ...GREEN_PULL },
+  // When it is sent, it is read once more.
+  pulls: [MERGED(1), ...Array(sent ? 2 : 1).fill({ head: "follows", comments, ...GREEN_PULL }),
     { head: sent ? "next of follows" : "follows", comments, ...GREEN_PULL }, { state: "merged" }],
   changed: "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1 @@\n-old();\n+better();\n",
   config: { oneDecision: { codeLines: 40, correctionLines: 15 } }, ...more });
@@ -4883,7 +4884,8 @@ test("the operator reads first an answer that needs them, and can keep the comme
   const later = commentedOn({ replies, asks: ["q"] });
   assert.equal(await later.go(), 3);
   assert.equal(saved().after.followUps[0].state, "ready");
-  const next = commentedOn({ pulls: [{ head: "next of follows", ...GREEN_PULL }, { state: "merged" }] });
+  const next = commentedOn({ pulls: [{ head: "follows" }, { head: "next of follows", ...GREEN_PULL },
+    { state: "merged" }] });
   assert.equal(await next.go(), 0);
   assert.deepEqual([next.seen.replies.length, next.seen.merged.length, next.seen.follows.length], [1, 1, 0]);
 });
@@ -5913,4 +5915,68 @@ test("an issue that is refused is given back at the next start when the factory 
   outside.correctIssue = correctIssue;
   assert.equal(await go(), 0);
   assert.deepEqual([seen.assigned, Boolean(saved().endedAt)], [[["op"], []], true]);
+});
+
+test("what the operator asked to change in an answer on a backport goes out only once they agree", async () => {
+  const { seen, go } = commentedOn({ sent: true, asks: ["s"], lines: ["Keep the old name as deprecated"],
+    follows: [{}, { replies: [{ ...RENAMED, needsYou: "Is the old name public?" }] }, { replies: [RENAMED] }],
+    followed: ["followed", "followed, and corrected", "followed, corrected again"] });
+  await go();
+  assert.equal(aboutBackport(seen).length, 2);
+  assert.deepEqual([seen.replies, seen.merged.length], [[], 0]);
+});
+
+test("an answer is not sent to a backport that someone merged meanwhile, and the operator is told", async () => {
+  const { seen, outside, go } = commentedOn({ replies: [RENAMED], sent: true });
+  const { runSession, readPullRequest } = outside;
+  let merged = false;
+  outside.runSession = async (name, options) => {
+    const result = await runSession(name, options);
+    merged ||= name.endsWith("-follow") && seen.follows.length === 2;
+    return result;
+  };
+  outside.readPullRequest = async (asked) => ({ ...await readPullRequest(asked), ...merged && MERGED(2) });
+  const before = seen.pushed.length;
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.replies, seen.pushed.length], [[], before]);
+  assert.ok(seen.told.some((text) => /merged or closed before Claude's correction was sent/.test(text)));
+  assert.equal(saved().after.followUps[0].state, "merged");
+});
+
+test("the version of a branch that lost the fix is not written again, and stays to do", async () => {
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const older = { name: "stable-0.x", commit: "o1", version: "0.9.0", unreleased: [] };
+  const { outside, go } = once({ says: ["v"], asks: ["p"], picked: [{}], builds: { "stable-1.x": redAgain() },
+    pulls: [{ checks: [BUILT] }, MERGED(1), MERGED(2)] });
+  let fix = [];
+  let isCorrected = false;
+  outside.readLanding = async () => {
+    if (!isCorrected && saved().after?.branches?.some(({ verdict }) => verdict?.state === "reverted")) {
+      isCorrected = true;
+      // The operator does what they are told.
+      fix = fix.filter((one) => one !== "1.9.0");
+    }
+    return { files: [], without: [], branches: [MASTER, stable, ...isCorrected ? [older] : []] };
+  };
+  outside.readClosing = async () => ({ versions: ["2.1.0", "1.9.0", "0.9.0"], released: ["1.0"], components: [],
+    others: {}, now: { ...CLOSED, fix } });
+  outside.correctIssue = async (key, changes) => {
+    fix = changes.find(({ field }) => field === "fix")?.to ?? fix;
+  };
+  await go();
+  assert.deepEqual(fix, ["2.1.0", "0.9.0"]);
+  assert.match(saved().after.notes.join(), /The fix was taken out of stable-1\.x: open BLOG-272 again/);
+});
+
+test("the operator is told when the issue could not be opened again", async () => {
+  const { seen, outside, go } = proposed({ topics: [["op"]], pauses: ["t", "q"] });
+  const { correctIssue } = outside;
+  outside.correctIssue = async (key, changes) => {
+    if (changes.some(({ field }) => field === "reopen")) throw new Error("JIRA answered 503.");
+    return correctIssue(key, changes);
+  };
+  await go();
+  const wanted = /BLOG-272 was not changed: JIRA answered 503\. Open it again in JIRA yourself, with this comment: A/;
+  assert.ok(seen.told.some((text) => wanted.test(text)));
+  assert.match(saved().after.notes.join(), wanted);
 });
