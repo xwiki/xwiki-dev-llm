@@ -211,7 +211,10 @@ export function raisedRisk({ changes, answer: { tier }, allowed }) {
   }
   const migrates = ({ path, added }) => /\.java$/.test(path) && !isTest(path)
     && (/Migration\w*\.java$/.test(path) || added.some((line) => /DataMigration\b/.test(line)));
-  for (const [kind, matches, what] of [["legacy", ({ path }) => /-legacy[\w-]*\//.test(path), "a legacy module"],
+  // Its tests, and the coverage that they reach, leave the old API as it is.
+  const isLegacy = ({ path, added, removed }) => /-legacy[\w-]*\//.test(path) && isReleased(path)
+    && !(ratioOf(added) && [...added, ...removed].every((line) => ratioOf([line])));
+  for (const [kind, matches, what] of [["legacy", isLegacy, "a legacy module"],
     ["migration", migrates, "a data migration"]]) {
     const found = isNew(kind) && changes.find(matches);
     if (found) return { kinds: [kind], why: `It touches ${found.path}, ${what}.` };

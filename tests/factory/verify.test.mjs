@@ -113,6 +113,11 @@ test("the files can raise the tier, whatever the session says", () => {
     raisedRisk({ changes, answer: { tier }, allowed })?.kinds.join();
   assert.equal(risk([PAGE]), undefined);
   assert.equal(risk([change("x/blog-legacy/src/main/java/A.java")]), "legacy");
+  // What only comes with its tests is no risk.
+  const ratio = (value) => `    <xwiki.jacoco.instructionRatio>${value}</xwiki.jacoco.instructionRatio>`;
+  const pom = (more) => change("x/blog-legacy/pom.xml", { added: [ratio("0.5"), ...more], removed: [ratio("0.4")] });
+  assert.equal(risk([change("x/blog-legacy/src/test/java/ATest.java"), pom([])]), undefined);
+  assert.equal(risk([pom(["    <packaging>jar</packaging>"])]), "legacy");
   const migration = change("api/src/main/java/A.java", { added: ["class A extends AbstractHibernateDataMigration"] });
   const known = change("api/src/main/java/CategoryLocationMigration.java");
   assert.equal(risk([migration]), "migration");
