@@ -2,7 +2,7 @@
 // whether it counts, by running it in a sandbox where no session ever ran.
 import { MODULE, isOf, maven, named } from "./maven.mjs";
 import { browserClasses, inBrowser, only } from "./modules.mjs";
-import { isPom, isReleased } from "./paths.mjs";
+import { isPom, isReleased, isScriptTest } from "./paths.mjs";
 import { withDownloads } from "./offline.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { buildScripts, inScript, runScriptTests, tailOf } from "./script-tests.mjs";
@@ -99,8 +99,14 @@ export function judgeRed(tests, { code, reports, output }, others = [], mayStop 
     }
     failures.push({ test: named(test), message: shorten(failed.message) });
   }
+  // A file says which class a test is in, not which nested one.
+  const isOther = (test, result) => {
+    const own = test.class.includes("$") || isScriptTest(test.class) ? result
+      : { ...result, class: result.class.split("$")[0] };
+    return test.method ? isOf(test, own) : test.class === own.class;
+  };
   const unexpected = reports.filter((result) => ["failed", "error"].includes(result.state)
-    && ![...tests, ...others].some((test) => test.method ? isOf(test, result) : test.class === result.class));
+    && !tests.some((test) => isOf(test, result)) && !others.some((test) => isOther(test, result)));
   if (unexpected.length > 0) {
     return { failures, unexpected: unexpected.map(named),
       problem: `Other tests fail too: ${unexpected.map(named).join(", ")}.` };
@@ -195,13 +201,15 @@ export async function checkRed(name, tests, { others = [], beside = { added: [],
   alone = false, testModules = [], packages = [], knownRed = [], mistake, say = () => {} } = {}, runner = run) {
   const [browser, scripts] = [tests.filter(inBrowser), tests.filter(inScript)];
   const unit = tests.filter((test) => !inBrowser(test) && !inScript(test));
-  let first = unit.length > 0 ? await checkRedAlone(name, unit, { others, alone }, runner) : { failures: [], log: "" };
+  const known = knownRed.map((test) => ({ class: test.split("#")[0], method: test.slice(test.indexOf("#") + 1) }));
+  let first = unit.length > 0
+    ? await checkRedAlone(name, unit, { others: [...others, ...known], alone, mistaken: mistake?.changed }, runner)
+    : { failures: [], log: "" };
   if (!first.problem && scripts.length > 0) {
     const red = await checkRedScripts(name, scripts, { others, alone, packages }, runner);
     first = { ...red, failures: [...first.failures, ...red.failures ?? []], log: `${first.log}\n${red.log}` };
   }
   if (first.problem || browser.length === 0) return first;
-  const known = knownRed.map((test) => ({ class: test.split("#")[0], method: test.slice(test.indexOf("#") + 1) }));
   const second = await checkRedInBrowser(name, browser, { others: [...beside.added, ...beside.corrected, ...known],
     added: beside.added, guards, alone, testModules, knownRed, mistake, say }, runner);
   const log = `${first.log}\n${second.log}`;
@@ -210,10 +218,10 @@ export async function checkRed(name, tests, { others = [], beside = { added: [],
 
 /**
  * Runs the new unit tests: first with all the others of their modules, then alone, since a test that fails only
- * sometimes proves nothing.
+ * sometimes proves nothing. Built alone, they only meet a deliberate mistake when its modules, `mistaken`, are too.
  */
-async function checkRedAlone(name, tests, { others, alone }, runner) {
-  const modules = [...new Set(tests.map(({ module }) => module))];
+async function checkRedAlone(name, tests, { others, alone, mistaken = [] }, runner) {
+  const modules = [...new Set([...mistaken, ...tests.map(({ module }) => module)])];
   const build = (...options) => maven(name, CHECKOUT,
     ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...only(modules, alone), ...options], "surefire", runner);
   const all = await build();

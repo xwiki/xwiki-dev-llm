@@ -462,7 +462,8 @@ export async function fix({ term, record, config }, outside) {
     }
     if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
     const texts = onlyTests(data) ? [] : [...renderingTests(changes, proven),
-      ...isFeature(data) ? newBrowserTests(changes) : []];
+      // The class of the test of the bug is the only one with a browser that runs without the fix.
+      ...isFeature(data) || !proofTests.some(inBrowser) ? newBrowserTests(changes) : []];
     const unproven = texts.length > 0 && `Not run without the ${isFeature(data) ? "change" : "fix"}, `
       + `so they may not test it: ${texts.join(", ")}.`;
     const earlier = ({ select }) =>

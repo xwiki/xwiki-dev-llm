@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { neededImages } from "./images.mjs";
+import { named } from "./maven.mjs";
 import {
   inBrowser, isLarge, modulesOf, readModules, runningWith, testModulesOf, withBrowserTests,
 } from "./modules.mjs";
@@ -69,11 +70,11 @@ const addKnownRed = ({ data }, tests) => {
 
 /**
  * What `runChecks` resolves to, given what is known to fail without the change. When a quality check of the
- * `testModules` of functional tests stops it, and says the same without the change, it runs again without this check,
- * which `leaveOut` is told.
+ * `testModules` of functional tests stops it, and says the same without the change, it runs again without this check.
+ * That is not kept for the next time: the change can then break that check too.
  */
 async function pastOlderChecks(
-  runChecks, { record, folder, url, logName, testModules, alone, say, leaveOut }, outside) {
+  runChecks, { record, folder, url, logName, testModules, alone, say }, outside) {
   let known = record.data.knownRed;
   // Another check can be behind the first.
   for (;;) {
@@ -86,17 +87,35 @@ async function pastOlderChecks(
       (clean) => outside.checkWithout(clean, testModules, { alone, knownRed: known }), outside);
     if (without?.check !== check || without.text !== text) return result;
     known = [...known ?? [], knownCheck(check)];
-    leaveOut?.(knownCheck(check));
   }
 }
 
-/** What XWiki needs to run the deliberate mistake in its functional tests: the `modules` and `packages` to build. */
-async function mistakeModules({ record, folder }, outside) {
+/**
+ * Whether the unit tests `red` of these `modules` of a large repository all fail without the change too. They are then
+ * known to. No list of such tests is made for all its modules, unlike for a small one.
+ */
+async function wereRed({ record, folder, url, logName, red, modules }, outside) {
+  const there = [...new Set(modules)].filter((module) => existsSync(join(folder, module, "pom.xml")));
+  if (red.length === 0 || there.length === 0) return false;
+  const before = await inCleanSandbox({ record, folder, url, logName },
+    (clean) => outside.buildDependents(clean, there), outside);
+  const names = before.red.map(testOf);
+  if (!red.every((one) => names.includes(one))) return false;
+  addKnownRed(record, red);
+  return true;
+}
+
+/**
+ * What to build for a test to meet the deliberate mistake: the modules `changed` by it and, with a `browser`, the
+ * `modules` and `packages` that XWiki needs to run it.
+ */
+async function mistakeModules({ record, folder, browser }, outside) {
   const patch = await readFile(record.path(MISTAKE), "utf8");
   const files = [...patch.matchAll(/^(?:--- a|\+\+\+ b)\/(.+)$/gm)].map(([, path]) => ({ path }));
   const changed = modulesOf(files, poms(folder, []), true);
+  if (!browser) return { changed };
   const { packages } = await outside.scriptModules(folder, changed);
-  return { modules: runningWith(changed, await readModules(folder)), packages };
+  return { changed, modules: runningWith(changed, await readModules(folder)), packages };
 }
 
 /**
@@ -109,8 +128,8 @@ export async function proveRed(
   { term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) {
   const alone = isLarge(config, record.data.repository);
   const testModules = testModulesOf(changes, poms(folder, changes));
-  const mistake = unfixed && onlyTests(record.data) && alone && tests.some(inBrowser)
-    ? await mistakeModules({ record, folder }, outside) : undefined;
+  const mistake = unfixed && onlyTests(record.data) && alone
+    ? await mistakeModules({ record, folder, browser: tests.some(inBrowser) }, outside) : undefined;
   const runChecks = (knownRed) => inCleanSandbox({ record, folder, url, patch, logName, unfixed },
     async (clean) => {
       if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
@@ -120,6 +139,14 @@ export async function proveRed(
     }, outside);
   const { older, ...result } = await pastOlderChecks(runChecks, { record, folder, url, logName, testModules, alone,
     say: (text) => term.step(`Proof of the bug: ${text}`) }, outside);
+  const { unexpected } = result;
+  if (unexpected && alone && !onlyTests(record.data) && !record.data.knownRed?.includes(unexpected[0])) {
+    term.step("Proof of the bug: other unit tests are red, looking whether they are without the new one too…");
+    if (await wereRed({ record, folder, url, red: unexpected, modules: tests.map(({ module }) => module),
+      logName: logName.replace(".log", "-unit.log") }, outside)) {
+      return proveRed({ term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside);
+    }
+  }
   if (!older) return result;
   if (unfixed && onlyTests(record.data)) {
     return { failures: result.failures, caughtToo: older.flatMap((one) => one.tests) };
@@ -157,15 +184,24 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
       newTests: newFunctionalTests(changes), knownRed, ...asked, say: term.step });
   }, outside);
   const runChecks = () => pastOlderChecks(runOnce, { record, folder, url, logName, testModules, alone,
-    say: (text) => term.step(`Verify: ${text}`), leaveOut: (check) => addKnownRed(record, [check]) }, outside);
-  let { used, red = [], redScripts = [], ...result } = await runChecks();
+    say: (text) => term.step(`Verify: ${text}`) }, outside);
+  let { used, red = [], redScripts = [], redTests = [], ...result } = await runChecks();
   if (alone && redScripts.length > 0) {
     term.step("Verify: JavaScript tests are red, looking whether they are without the change too…");
     const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-scripts.log") },
       (clean) => outside.scriptsWithout(clean, modules, scripts), outside);
     if (redScripts.some((one) => !without.includes(one))) return result;
     addKnownRed(record, without);
-    ({ used, red = [], redScripts = [], ...result } = await runChecks());
+    ({ used, red = [], redScripts = [], redTests = [], ...result } = await runChecks());
+  }
+  // The tests of this change cannot fail without it: nothing is left to look at then.
+  const classOf = (test) => test.replace(/\$[^#]*/, "");
+  const own = [...asked.proofTests, ...addedTests(changes, [])].map((test) => classOf(named(test)));
+  if (alone && redTests.length > 0 && !redTests.some((test) => own.includes(classOf(test)))) {
+    term.step("Verify: unit tests are red, looking whether they are without the change too…");
+    if (!await wereRed({ record, folder, url, red: redTests, modules, logName: logName.replace(".log", "-unit.log") },
+      outside)) return result;
+    ({ used, red = [], redScripts = [], redTests = [], ...result } = await runChecks());
   }
   if (red.length > 0) {
     term.step("Verify: older functional tests are red, looking whether they are without it…");
