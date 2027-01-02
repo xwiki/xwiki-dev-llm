@@ -102,6 +102,25 @@ export const wasCutOff = (output) => output.split("\n").some((line) => line.star
   && line.includes("Could not transfer ") && /status code: 5\d\d|timed out|connection reset|premature end/i.test(line));
 
 /**
+ * Maven does not know a module that only the profile `integration-tests` has, such as the tools of XWiki for functional
+ * tests. Their own unit tests need that profile too, without the functional tests that it runs.
+ */
+const WITH_TEST_TOOLS = `
+    modules=""
+    for arg in "$@"; do [ "$before" = -pl ] && modules=$arg; before=$arg; done
+    case "$*" in *integration-tests*) modules="" ;; esac
+    for module in $(echo "$modules" | tr , " "); do
+      if awk -v module="<module>\${module##*/}</module>" '
+        /<profiles>/ { inside = 1 }
+        inside && /<id>/ { id = $0 }
+        index($0, module) { found = inside ? id : "always"; exit }
+        END { exit found !~ />integration-tests</ }' "$(dirname "$module")/pom.xml" 2>/dev/null; then
+        set -- "$@" -Pintegration-tests -DskipITs
+        break
+      fi
+    done`;
+
+/**
  * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
  * and the results of its tests, from the `reports` of `surefire` or `failsafe`. The functional tests look for the
  * modules under test in the local Maven repository, hence `install`. A sandbox has the time zone of this machine,
@@ -116,6 +135,7 @@ export async function maven(name, folder, args, reports, runner) {
     # Those of an earlier build are still in the modules that this one leaves alone.
     find . -path "*/target/$2-reports/TEST-*.xml" -delete
     shift 2
+${WITH_TEST_TOOLS}
     if [ -s "$HOME/left-out" ] || [ -s "$HOME/unmeasured" ]; then
       sed 's/^/Unmeasured: /' "$HOME/unmeasured" 2>/dev/null
       set -- "$@" -Djacoco.haltOnFailure=false

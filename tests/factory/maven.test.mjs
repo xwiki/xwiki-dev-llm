@@ -36,6 +36,33 @@ test("a build has the results of its own tests, not those that an earlier one le
   }
 });
 
+test("a module that only the profile of the functional tests has is built with it, without these tests", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-maven-"));
+  try {
+    mkdirSync(join(home, "code", "tools"), { recursive: true });
+    writeFileSync(join(home, "env.sh"), `export PATH="${home}:$PATH"\n`);
+    writeFileSync(join(home, "timeout"), '#!/bin/bash\nshift 3\nexec "$@"\n', { mode: 0o755 });
+    writeFileSync(join(home, "mvn"), '#!/bin/bash\necho "asked: $*"\n', { mode: 0o755 });
+    writeFileSync(join(home, "code", "tools", "pom.xml"), `<project><modules>
+      <module>page</module></modules><build><plugins><plugin><id>integration-tests</id></plugin></plugins></build>
+      <profiles><profile><id>legacy</id><modules><module>old</module></modules></profile>
+      <profile><id>integration-tests</id><modules>
+        <module>docker</module></modules></profile></profiles></project>`);
+    const here = (program, args) => run(args[3], args.slice(4), { env: { ...process.env, HOME: home } });
+    const asked = async (...args) => (await maven("s", join(home, "code"), args, "surefire", here)).output;
+    const more = / -Pintegration-tests -DskipITs$/m;
+    assert.match(await asked("-Plegacy", "-pl", "tools/page,tools/docker", "-am"), more);
+    for (const args of [["-Plegacy", "-pl", "tools/page,tools/old,other"], ["-Plegacy"],
+      ["-Plegacy,docker,integration-tests", "-pl", "tools/docker"]]) {
+      const output = await asked(...args);
+      assert.match(output, /asked: clean install .*-Plegacy/);
+      assert.doesNotMatch(output, more);
+    }
+  } finally {
+    rmSync(home, { recursive: true });
+  }
+});
+
 test("a build that a server cut off runs once more, unlike one that fails by itself", async () => {
   const failed = (why) => `[ERROR] \tCould not transfer artifact a:b:jar:1 from/to x (https://x/): ${why}\n`;
   assert.equal(wasCutOff(failed("status code: 502, reason phrase: Bad Gateway")), true);
